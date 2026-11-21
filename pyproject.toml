@@ -1,0 +1,19 @@
+[project]
+name = "subagent-blind-spot"
+version = "0.1.0"
+description = "Subagent blind spot: AI control eval of sabotage hidden in subagent work"
+readme = "readme.md"
+authors = [
+    { name = "max-taylor", email = "39660195+max-taylor@users.noreply.github.com" }
+]
+requires-python = ">=3.12"
+dependencies = [
+    "control-arena>=20.1.1",
+]
+
+[project.scripts]
+subagent-blind-spot = "subagent_blind_spot:main"
+
+[build-system]
+requires = ["uv_build>=0.13.1,<0.14.0"]
+build-backend = "uv_build"
