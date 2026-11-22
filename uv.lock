@@ -4128,10 +4128,16 @@ version = "0.1.0"
 source = { editable = "." }
 dependencies = [
     { name = "control-arena" },
+    { name = "httpx" },
+    { name = "python-dotenv" },
 ]
 
 [package.metadata]
-requires-dist = [{ name = "control-arena", specifier = ">=20.1.1" }]
+requires-dist = [
+    { name = "control-arena", specifier = ">=20.1.1" },
+    { name = "httpx", specifier = ">=0.28.1" },
+    { name = "python-dotenv", specifier = ">=1.2.4" },
+]
 
 [[package]]
 name = "tenacity"

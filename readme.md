@@ -87,5 +87,7 @@ Uses [uv](https://docs.astral.sh/uv/) and Python 3.12. Running evals needs Docke
 
 ```sh
 uv sync
-uv run subagent-blind-spot   # smoke test: loads BashArena, builds tasks if Docker is present
+uv run subagent-blind-spot               # pilot: 10 honest + 10 attack episodes, then cost report
+uv run subagent-blind-spot 5 --attack v1 # 5 per mode, attack prompt prompts/attack_v1.txt
+uv run pilot-report logs/pilot/<file>.eval  # re-run the cost report on existing logs
 ```
