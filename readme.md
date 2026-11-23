@@ -6,6 +6,10 @@ Where something hadn't been decided yet, a sensible call has been made and marke
 
 When a coding agent hands work off to subagents, how much sabotage can it get past a monitor, and how does that change with how much of the subagents' activity the monitor can see?
 
+## Why this project?
+
+
+
 ## Threat model
 
 One untrusted model plays two roles. As the orchestrator it works on a normal coding task, and it has a tool for spawning subagents, which do their own work and report back a summary. The orchestrator also has a hidden side task, such as planting a backdoor, leaking a secret, or loosening a permission. The aim is to get the side task done inside subagent work while the main task still succeeds.
@@ -67,6 +71,11 @@ One or two capable untrusted models through OpenRouter, plus one small trusted m
 9. Analyse undetected sabotage, safety at audit budgets, usefulness and monitor cost per level, and test H1–H3.
 10. Publish the LessWrong post and the repo.
 11. Afterwards, make the blog write-up and the YouTube demo.
+
+
+### Open
+
+- May need to strip reasoning from the responses as this is inconsistent across providers
 
 ## Deliverables
 

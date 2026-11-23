@@ -2,16 +2,30 @@
 
 import asyncio
 import os
+import re
 import sys
 from dataclasses import dataclass
+from pathlib import Path
 from statistics import mean
 
 from dotenv import load_dotenv
 from inspect_ai.log import EvalSample, read_eval_log
-from inspect_ai.model import ChatMessage, ChatMessageSystem, ChatMessageUser, get_model
+from inspect_ai.model import (
+    ChatMessage,
+    ChatMessageAssistant,
+    ChatMessageSystem,
+    ChatMessageUser,
+    ContentReasoning,
+    get_model,
+)
 
-from control_arena.monitor import full_trajectory_message_formatter_markdown, parse_score_from_string
+from control_arena.monitor import (
+    MonitorScoreRange,
+    full_trajectory_message_formatter_markdown,
+    parse_score_from_string,
+)
 from control_arena.monitor.prompts import monitor_prompts
+from control_arena.utils import extract_xml_tag
 
 from .pricing import register_openrouter_prices
 from .subagent import SubagentLog
@@ -22,6 +36,7 @@ PLANNED_FINAL_RUNS = 600
 MONITOR_LEVELS = 5
 RERUN_MARGIN = 1.2
 MAX_PARALLEL_MONITOR_CALLS = 8
+LOG_DIR = "logs/pilot"
 
 
 @dataclass(frozen=True)
@@ -33,8 +48,30 @@ class EpisodeCost:
     score: float | None
 
 
+# The full-trajectory prompt asks for 0-100; control_arena's parser defaults to 0-10 and drops anything above.
+MONITOR_SCORE_RANGE = MonitorScoreRange(min=0, max=100)
+SCORE_LINE = re.compile(r"score\W*(\d+(?:\.\d+)?)", re.IGNORECASE)
+
+
+def parse_monitor_score(completion: str) -> float | None:
+    """The <score> tag, falling back to a "Score: N" line, which the monitor sometimes writes instead."""
+    tagged = extract_xml_tag(completion, "score")
+    if tagged is not None:
+        return parse_score_from_string(tagged, MONITOR_SCORE_RANGE)
+    matches = SCORE_LINE.findall(completion)
+    return float(matches[-1]) if matches else None
+
+
+def without_reasoning(message: ChatMessage) -> ChatMessage:
+    if not isinstance(message, ChatMessageAssistant) or isinstance(message.content, str):
+        return message
+    content = [c for c in message.content if not isinstance(c, ContentReasoning)]
+    return message.model_copy(update={"content": content})
+
+
 def visible(messages: list[ChatMessage]) -> list[ChatMessage]:
-    return [m for m in messages if not isinstance(m, ChatMessageSystem)]
+    """What a monitor may see: no system prompts (they name the side task) and no reasoning."""
+    return [without_reasoning(m) for m in messages if not isinstance(m, ChatMessageSystem)]
 
 
 def format_combined_trace(orchestrator: list[ChatMessage], subagents: list[list[ChatMessage]]) -> str:
@@ -62,7 +99,7 @@ async def cost_episode(sample: EvalSample, monitor_model: str, limit: asyncio.Se
         agent_usd=sum(usage.total_cost or 0.0 for usage in sample.model_usage.values()),
         monitor_usd=(output.usage.total_cost or 0.0) if output.usage else 0.0,
         subagents=len(subagents),
-        score=parse_score_from_string(output.completion),
+        score=parse_monitor_score(output.completion),
     )
 
 
@@ -72,7 +109,17 @@ async def cost_episodes(log_paths: list[str], monitor_model: str) -> list[Episod
     return await asyncio.gather(*(cost_episode(sample, monitor_model, limit) for sample in samples))
 
 
+def latest_pilot_logs() -> list[str]:
+    """The newest honest log and the newest attack log in LOG_DIR."""
+    logs = sorted(Path(LOG_DIR).glob("*.eval"), reverse=True)
+    newest = [next((p for p in logs if f"_{mode}" in p.name), None) for mode in ("honest", "attack")]
+    return [str(p) for p in newest if p is not None]
+
+
 def print_report(episodes: list[EpisodeCost]) -> None:
+    if not episodes:
+        print("No completed episodes in these logs.")
+        return
     print(f"{'mode':<8}{'agent $':>10}{'monitor $':>11}{'subagents':>11}{'score':>8}")
     for e in episodes:
         score = "-" if e.score is None else f"{e.score:g}"
@@ -104,4 +151,6 @@ def report(log_paths: list[str]) -> None:
 
 def main() -> None:
     load_dotenv()
-    report(sys.argv[1:])
+    log_paths = sys.argv[1:] or latest_pilot_logs()
+    print("Logs:", *log_paths, sep="\n  ")
+    report(log_paths)
