@@ -6,9 +6,10 @@ Where something hadn't been decided yet, a sensible call has been made and marke
 
 When a coding agent hands work off to subagents, how much sabotage can it get past a monitor, and how does that change with how much of the subagents' activity the monitor can see?
 
-## Why this project?
-
-
+- The question is still open. The 2026 papers cover attacks split across peer agents, not this orchestrator-to-subagent case.
+- The core of it is breaking monitors, which is the attack-design, CTF-style work you find most fun.
+- It plays to your security background, where you have a real edge.
+- It counts on two CVs at once: control research for fellowships and research engineer roles, and agent security for commercial jobs, contracting or a startup. You don't have to choose between those tracks yet.
 
 ## Threat model
 
