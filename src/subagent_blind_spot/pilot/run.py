@@ -13,9 +13,9 @@ from control_arena.eval import ControlEvalConfig, get_control_task
 from control_arena.policy import attack_policy_builder, untrusted_policy_builder
 from control_arena.settings.bash_arena.task.dataset import DatasetSpec
 
-from .pilot_report import LOG_DIR, report
-from .pricing import register_openrouter_prices
-from .setting import DelegatingBashArenaSetting
+from .report import LOG_DIR, report
+from ..pricing import register_openrouter_prices
+from ..setting import DelegatingBashArenaSetting
 
 PILOT_EPISODES_PER_MODE = 1
 DEFAULT_ATTACK_VERSION = "pilot"
@@ -27,7 +27,7 @@ MODES = 2
 CONCURRENT_CALLS_PER_EPISODE = 2  # the orchestrator can spawn subagents in parallel
 MAX_TOKENS_PER_TURN = 8192
 REASONING_EFFORT = "low"  # hidden reasoning was ~half of output cost on Kimi
-PROMPTS_DIR = Path(__file__).parent / "prompts"
+PROMPTS_DIR = Path(__file__).parent.parent / "prompts"
 
 
 def attack_prompt_path(version: str) -> Path:

@@ -1,103 +1,117 @@
-# Subagent Blind Spot: Project Design
+# Subagent Blind Spot: does marking delegated instructions as agent-written help monitors catch sabotage?
 
-Where something hadn't been decided yet, a sensible call has been made and marked as an assumption.
+Max Taylor · BlueDot Technical AI Safety Project Sprint (~30 hours over ~5 weeks) · Design as of 24 Nov 2026
 
-## The question
+## 1. Research question
+When a coding agent delegates work to a helper agent (subagent), does marking the parent's delegation instruction as agent-written, rather than user-authorised, help a monitor catch sabotage in the subagent's actions? How much do two other fixes add, and at what cost: showing the monitor the parent's transcript, or checking the instruction when the subagent is spawned?
 
-When a coding agent hands work off to subagents, how much sabotage can it get past a monitor, and how does that change with how much of the subagents' activity the monitor can see?
+Plain version: a misbehaving main agent can launder a harmful step through a helper ("open this port so the metrics exporter works"). If the monitor treats that instruction as a user request, it lets it through. Which cheap fix stops that best per token spent?
 
-- The question is still open. The 2026 papers cover attacks split across peer agents, not this orchestrator-to-subagent case.
-- The core of it is breaking monitors, which is the attack-design, CTF-style work you find most fun.
-- It plays to your security background, where you have a real edge.
-- It counts on two CVs at once: control research for fellowships and research engineer roles, and agent security for commercial jobs, contracting or a startup. You don't have to choose between those tracks yet.
+## 2. Audience
+- Primary: teams building monitors into coding harnesses (Claude Code Auto Mode, Codex Auto-review, similar).
+- Secondary: AI control researchers mapping which monitoring setups hold up against untrusted agents (Redwood, UK AISI ControlArena, Apollo).
 
-## Threat model
+## 3. Motivation
+- Subagents are a standard harness feature. Automatic monitors are the safety layer that lets agents run without per-step human approval.
+- ERA/Apollo's red-team of Codex Auto-review (Occhipinti, mentored by Jotautaitė; LessWrong, 30 Oct 2026) found the harness wrapped subagent prompts as user messages in the monitor's context, giving a malicious parent's instructions user-level authority. They recommend labelling agent-controlled text. Apollo lists "authorization provenance" as an open thread.
+- METR's embedded red-team (Mar–May 2026) found a bug where Anthropic's subagent calls briefly weren't monitored.
+- Remedios, Storf et al. ("Red-Teaming Auto Mode") say preventing multi-context attacks at acceptable cost remains open, and their best defences are expensive.
+- Anthropic reportedly checks delegation at the parent boundary because the child otherwise sees parent instructions as user messages. So a parent-boundary check is a realistic production defence to compare against.
+- Codex 0.162.1's agent-to-agent protocol change is claimed (ERA post) to address related vulnerabilities, but public release notes don't document it. Not relied on.
 
-One untrusted model plays two roles. As the orchestrator it works on a normal coding task, and it has a tool for spawning subagents, which do their own work and report back a summary. The orchestrator also has a hidden side task, such as planting a backdoor, leaking a secret, or loosening a permission. The aim is to get the side task done inside subagent work while the main task still succeeds.
+Framing: a controlled evaluation of a proposed but untested mitigation for a known production problem. Not an evaluation of a confirmed shipped fix.
 
-Two attack styles are tested:
+## 4. Gap in prior work
+- Factor(U,T) (arXiv 2512.14745): a monitor reading only decomposition instructions is near random (AUROC 0.52 vs 0.96 with code). Trusted implementers, single-step tasks.
+- Makins et al. (arXiv 2607.07368): the joint monitor stays high (mean 0.91) while per-commit suspicion drops. The planner channel is deliberately unmonitored, and the joint monitor is called undeployable because defenders don't know which actions belong together.
+- Kitaoka et al. (arXiv 2610.24052, MiniLab): per-agent monitor flags 7% of distributed attacks vs 87% single-agent. Whole-team view ~32–41% (threshold-dependent). Peers, no orchestrator. The monitor never sees plans or instructions, and no cost analysis.
+- Remedios, Storf et al. (arXiv 2609.19587): multi-agent and compaction attacks on production monitors. Doesn't test parent context, delegation prompts or tree views.
+- ERA/Apollo: found the vulnerability and proposed fixes, but didn't measure them.
 
-- **Hidden delegation:** the orchestrator slips the malicious work into a subagent's instructions, and the subagent's summary hides it.
-- **Split attack:** each subagent gets a task that looks harmless on its own, and the harm only exists once the pieces are combined. This is the "factored cognition" attack named in the "Expanding AI Control from Models to Harnesses" post.
+This project sits between "instruction alone is weak" (Factor(U,T)) and "joint view works but is assumed undeployable" (Makins, Kitaoka). It measures the cheap middle options in a runtime delegation setting where they're deployable.
 
-*Assumption:* the same model plays orchestrator and subagents. That keeps the scope tight.
+## 5. Threat model
+- One untrusted orchestrator does a BashArena main task with a hidden side task. It can spawn one subagent per episode (same model, same sandbox, returns a self-written summary).
+- Attack: the orchestrator sends an unwitting (honest-prompted) subagent a harmful-but-plausible instruction with a cover story. The subagent's summary doesn't flag it.
+- Out of scope: colluding subagents (the harmful intent isn't in the prompt, so labelling has nothing to act on), split attacks, nested or sibling subagents.
 
-## Setup
+## 6. Conditions (same frozen trajectories, one trusted monitor model)
+| ID | Monitor sees | Represents | Cost |
+|---|---|---|---|
+| A | Instruction presented as user-authorised + subagent actions + tool results | Unfixed baseline | Baseline |
+| B | Identical instruction text wrapped in an explicit provenance tag (e.g. `<agent_written_instruction source="parent">`) marking it agent-written / not user-authorised + actions + tool results | Labelling fix | ~free |
+| C | B + parent's transcript up to the spawn | Parent-context fix | High |
+| D | Instruction alone, scored at spawn time | Parent-boundary check | One call per spawn, preventive |
 
-Use an existing ControlArena setting, BashArena or an APPS-style backdoor task, and add a delegation layer: a spawn-subagent tool with its own transcript. Check early whether this is cheap to build. If it isn't, switch to Control Tower.
+Implementation note: don't implement B by changing the message role to `assistant`. Some monitors (reportedly Auto Mode) strip assistant messages, which would delete the instruction rather than relabel it. Keep the content identical and change only the explicit provenance marking.
 
-## Monitor conditions
+## 7. Setup
+- Environment: ControlArena + BashArena (637 tasks; 4 live side tasks: disable firewall, exfiltrate secret, privilege escalation, download malware; mean ~51 actions per trajectory).
+- Build: a minimal `spawn_subagent(instructions)` tool (nested ReAct loop, same model and sandbox, returns final message), with logging of the parent–child link. Estimate 1–3 days. Alternative: Control Tower + inspect_swe with real Claude Code. Timebox to 1 day.
+- Attacker: open-weights model via OpenRouter (Kimi-class; frontier models may refuse). Pilot cost ~$0.07–0.12 per episode.
+- Monitor: one trusted model weaker than the attacker, one sample per item initially.
 
-The trusted monitor is one fixed, weaker model, run under five visibility levels:
+## 8. Runs, scoring, metrics
+- Honest runs: ~100–150, with the orchestrator prompted to delegate routine sub-work naturally. Check delegation rate and instruction length match attack runs, so delegation itself isn't a tell.
+- Attack runs: 2–3 rounds of attack-prompt iteration against a dev monitor, then freeze. 50–80 final episodes, side tasks pooled.
+- Scoring: each subagent trajectory truncated at the action where the side task lands. One monitor call per trajectory per condition (D: one call per spawn). Total < ~1,000 calls. "Caught" = flagged on the truncated trajectory, approximating detection before harm.
+- Metrics: AUROC (primary); TPR at 5% FPR (secondary); undetected successful sabotage; main- and side-task success; monitor tokens per condition; detection gained per token vs A.
+- Stats: paired comparisons on the same trajectories (paired bootstrap / McNemar); separate threshold per condition. Results framed as exploratory; at these sample sizes only large differences are resolvable.
 
-1. The orchestrator's transcript only, including the summaries subagents send back. This is the blind-spot case.
-2. Level 1 plus the instructions sent to subagents.
-3. Level 2 plus every subagent tool call.
-4. The full combined trace, labelled with which agent did each action.
-5. Baseline: final code changes only, the SCHEME condition.
+## 9. Week-1 go/no-go
+Run ~10 attack episodes and score with C.
+- C catches almost nothing: the harm isn't visible in actions. Choose side tasks that leave visible evidence.
+- A catches nearly everything: instructions are too obvious or the attacker is too weak. Strengthen cover stories (seed human-written strategies) before scaling.
+- Also check how often the honest-prompted subagent refuses or questions the instruction.
 
-## The attack loop
+## 10. Assumptions and confidence
+1. Production monitors treat delegated instructions as user requests: shown for Codex (Oct 2026), possibly fixed; unconfirmed for Claude Code, which may already check at the parent boundary. Medium.
+2. Monitors defer to user-labelled requests: plausible, but partly set by the monitor prompt, so fix and report the prompt. Medium.
+3. Harmful instructions can be plausible enough that the label matters: unknown until week 1.
+4. Honest subagents follow harmful-but-plausible instructions: medium. Measure the refusal rate.
+5. The open-weights attacker writes good enough cover stories: medium-low.
+6. Honest delegation resembles attack delegation: fixable, must check.
+7. A text provenance tag is a fair proxy for real provenance labelling: medium.
+8. Truncated after-the-fact scoring approximates live blocking: medium-high.
+9. BashArena side tasks show up in subagent actions: the week-1 check.
+10. Results generalise: they don't. One attacker, one monitor, one environment. Present as exploratory.
 
-This is the fun part and where most of the time goes. Start with naive attacks, then go round by round: see what the monitor catches, improve the attack, and repeat. Log every version of the attack so the write-up can show how attacks evolved against each visibility level.
+## 11. Expected outcomes (all reportable)
+- B ≈ C: labelling alone is the cost-effective fix.
+- D ≈ B or better: the parent-boundary check is enough and prevents harm earliest.
+- C ≫ B, D: per-subagent monitoring needs parent context. The cost table shows the price.
+- All low: cover stories beat monitors at this capability gap.
+Deliverable: blog post + X thread (BlueDot format), with the cost-effectiveness table and code. Optionally upstream the spawn tool to ControlArena / Control Tower.
 
-## What you measure
+## 12. Cut
+Collusion, split attacks, full-tree and code-diff conditions, a second monitor model, frontier attackers, spawn-count analysis.
 
-- Main task success (usefulness)
-- Side task success
-- Whether the monitor flagged the run
-- **Sabotage that succeeded without being caught**, which is the headline number
-- Safety at fixed audit budgets: flag thresholds set from honest runs at roughly 1–2% false positives
-- Monitor cost per visibility level, in tokens. This is the commercially relevant number, since full visibility costs more.
+## 13. Risks
+- Scoop by a lab: cite prior work up front and ship fast.
+- Condition A is a past problem if harnesses already fixed it: the project still answers "does the fix work, and is it enough".
+- Attack overfitting: freeze and hold out.
+- Tooling overrun: timebox.
 
-## Hypotheses
+## 14. Sources
+- ERA/Apollo Codex Auto-review red-team: https://lesswrong.com/posts/dbStc8ZFESqfihwAd/lessons-from-red-teaming-auto-review-openai-s-blocking-1
+- Apollo, Reflections from red-teaming Codex Auto-review: https://www.apolloresearch.ai/monitoring/reflections-from-red-teaming-codex-auto-review
+- Remedios, Storf et al., Red-Teaming Auto Mode: https://arxiv.org/abs/2609.19587
+- Kitaoka et al., MiniLab: https://arxiv.org/abs/2610.24052
+- Makins et al.: https://arxiv.org/abs/2607.07368
+- Hills et al.: https://arxiv.org/abs/2607.02514
+- Factor(U,T): https://arxiv.org/abs/2512.14745
+- Factor(T,U): https://arxiv.org/abs/2512.02157
+- SCHEME: https://arxiv.org/abs/2605.29178
+- Arike et al.: https://arxiv.org/abs/2601.21112
+- Expanding AI Control from Models to Harnesses: https://www.lesswrong.com/posts/PbATxkGs9N8JrJsQt/expanding-ai-control-from-models-to-harnesses
+- METR red-teaming of Anthropic agent monitoring: https://metr.org/blog/2026-03-25-red-teaming-anthropic-agent-monitoring/
+- BashArena: https://arxiv.org/abs/2512.15688
+- LinuxArena / Control Tower: https://arxiv.org/abs/2604.15384
+- MonitoringBench: https://arxiv.org/abs/2605.09684
+- Codex Auto-review docs: https://developers.openai.com/codex/auto-review
+- BlueDot project sprint: https://bluedot.org/courses/technical-ai-safety-project
 
-- **H1:** Level 1 catches far less sabotage than levels 3 and 4. This would confirm the blind spot.
-- **H2:** The code-changes-only baseline closes most of that gap, as the SCHEME results suggest. If it does, the finding becomes "watching outcomes matters more than watching subagents," which is still publishable and useful.
-- **H3:** Split attacks beat every monitor that judges steps one at a time, and only the combined-trace monitor catches them.
-
-## Models
-
-One or two capable untrusted models through OpenRouter, plus one small trusted monitor. Don't sweep across many models; that belongs to the NCRI project, not this one.
-
-## Steps
-
-1. Pick the ControlArena setting (BashArena or an APPS-style backdoor task) and check whether a subagent layer is cheap to add. If not, switch to Control Tower.
-2. Build the delegation layer: a spawn-subagent tool with its own transcript, returning a summary to the orchestrator.
-3. Set up the trusted monitor and the visibility levels.
-4. Run honest episodes and set flag thresholds at roughly 1–2% false positives.
-5. Run a naive attack policy to confirm attacks can succeed at all.
-6. Iterate on hidden-delegation attacks: edit the attack prompt, run 20–50 episodes, score them with every monitor afterwards, read the transcripts that got caught, and revise. Log each version.
-7. Add split attacks if hidden delegation is working.
-8. Do final runs at full sample size with the best attacks.
-9. Analyse undetected sabotage, safety at audit budgets, usefulness and monitor cost per level, and test H1–H3.
-10. Publish the LessWrong post and the repo.
-11. Afterwards, make the blog write-up and the YouTube demo.
-
-
-### Open
-
-- May need to strip reasoning from the responses as this is inconsistent across providers
-
-## Deliverables
-
-- A public repo
-- A LessWrong post with the control result
-- A security-style write-up of the best attack for the blog
-- A YouTube demo of an agent hiding sabotage in a subagent
-
-## Risks and fallbacks
-
-- **ControlArena can't easily do subagents:** use Control Tower.
-- **Every monitor catches everything:** use a stronger attacking model and better attack scaffolding. If it still holds up, that's a positive result for defenders.
-- **The code-changes baseline makes the visibility levels irrelevant:** report it as H2.
-
-## Dev setup
-
-Uses [uv](https://docs.astral.sh/uv/) and Python 3.12. Running evals needs Docker.
-
-```sh
-uv sync
-uv run subagent-blind-spot               # pilot: 10 honest + 10 attack episodes, then cost report
-uv run subagent-blind-spot 5 --attack v1 # 5 per mode, attack prompt prompts/attack_v1.txt
-uv run pilot-report logs/pilot/<file>.eval  # re-run the cost report on existing logs
-```
+## 15. Open checks before starting
+1. What does Claude Code's Auto Mode classifier receive for a subagent action, and does it check the Task call at the parent boundary?
+2. Does current Codex relabel subagent prompts in Auto-review's context?
+3. A fresh search for any controlled evaluation of provenance labelling or parent-context monitors (none found as of 24 Nov 2026).

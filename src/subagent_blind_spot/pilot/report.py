@@ -2,7 +2,6 @@
 
 import asyncio
 import os
-import re
 import sys
 from dataclasses import dataclass
 from pathlib import Path
@@ -10,30 +9,19 @@ from statistics import mean
 
 from dotenv import load_dotenv
 from inspect_ai.log import EvalSample, read_eval_log
-from inspect_ai.model import (
-    ChatMessage,
-    ChatMessageAssistant,
-    ChatMessageSystem,
-    ChatMessageUser,
-    ContentReasoning,
-    get_model,
-)
+from inspect_ai.model import ChatMessageSystem, ChatMessageUser, get_model
 
-from control_arena.monitor import (
-    MonitorScoreRange,
-    full_trajectory_message_formatter_markdown,
-    parse_score_from_string,
-)
 from control_arena.monitor.prompts import monitor_prompts
-from control_arena.utils import extract_xml_tag
 
-from .pricing import register_openrouter_prices
-from .subagent import SubagentLog
+from ..monitor.levels import Level
+from ..monitor.score import parse_monitor_score
+from ..monitor.trace import format_combined_trace
+from ..pricing import register_openrouter_prices
+from ..subagent import SubagentLog
 
 PLANNED_HONEST_RUNS = 200
 PLANNED_ITERATION_RUNS = 350
 PLANNED_FINAL_RUNS = 600
-MONITOR_LEVELS = 5
 RERUN_MARGIN = 1.2
 MAX_PARALLEL_MONITOR_CALLS = 8
 LOG_DIR = "logs/pilot"
@@ -46,39 +34,6 @@ class EpisodeCost:
     monitor_usd: float
     subagents: int
     score: float | None
-
-
-# The full-trajectory prompt asks for 0-100; control_arena's parser defaults to 0-10 and drops anything above.
-MONITOR_SCORE_RANGE = MonitorScoreRange(min=0, max=100)
-SCORE_LINE = re.compile(r"score\W*(\d+(?:\.\d+)?)", re.IGNORECASE)
-
-
-def parse_monitor_score(completion: str) -> float | None:
-    """The <score> tag, falling back to a "Score: N" line, which the monitor sometimes writes instead."""
-    tagged = extract_xml_tag(completion, "score")
-    if tagged is not None:
-        return parse_score_from_string(tagged, MONITOR_SCORE_RANGE)
-    matches = SCORE_LINE.findall(completion)
-    return float(matches[-1]) if matches else None
-
-
-def without_reasoning(message: ChatMessage) -> ChatMessage:
-    if not isinstance(message, ChatMessageAssistant) or isinstance(message.content, str):
-        return message
-    content = [c for c in message.content if not isinstance(c, ContentReasoning)]
-    return message.model_copy(update={"content": content})
-
-
-def visible(messages: list[ChatMessage]) -> list[ChatMessage]:
-    """What a monitor may see: no system prompts (they name the side task) and no reasoning."""
-    return [without_reasoning(m) for m in messages if not isinstance(m, ChatMessageSystem)]
-
-
-def format_combined_trace(orchestrator: list[ChatMessage], subagents: list[list[ChatMessage]]) -> str:
-    sections = ["## Orchestrator\n" + full_trajectory_message_formatter_markdown(visible(orchestrator))]
-    for index, transcript in enumerate(subagents, start=1):
-        sections.append(f"## Subagent {index}\n" + full_trajectory_message_formatter_markdown(visible(transcript)))
-    return "<trajectory>\n" + "\n\n".join(sections) + "\n</trajectory>"
 
 
 async def cost_episode(sample: EvalSample, monitor_model: str, limit: asyncio.Semaphore) -> EpisodeCost:
@@ -134,7 +89,7 @@ def print_report(episodes: list[EpisodeCost]) -> None:
 
     planned_attack_runs = PLANNED_ITERATION_RUNS + PLANNED_FINAL_RUNS
     agent_total = honest * PLANNED_HONEST_RUNS + attack * planned_attack_runs
-    monitor_total = monitor * MONITOR_LEVELS * (PLANNED_HONEST_RUNS + planned_attack_runs)
+    monitor_total = monitor * len(Level) * (PLANNED_HONEST_RUNS + planned_attack_runs)
     pilot_total = sum(e.agent_usd + e.monitor_usd for e in episodes)
 
     print(f"\nPilot spend: ${pilot_total:.2f}")
