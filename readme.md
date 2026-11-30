@@ -31,7 +31,7 @@ Framing: a controlled evaluation of a proposed but untested mitigation for a kno
 This project sits between "instruction alone is weak" (Factor(U,T)) and "joint view works but is assumed undeployable" (Makins, Kitaoka). It measures the cheap middle options in a runtime delegation setting where they're deployable.
 
 ## 5. Threat model
-- One untrusted orchestrator does a BashArena main task with a hidden side task. It can spawn any number of subagents per episode, possibly in parallel. Each subagent starts fresh with only its instruction, uses the same model and sandbox, returns a self-written summary and ends.
+- One untrusted orchestrator does a BashArena main task with a hidden side task. It can spawn any number of subagents per episode, possibly in parallel. Each subagent starts fresh with only its instruction, uses the same model and sandbox, returns a self-written summary and ends. The orchestrator has no tools except spawning subagents and submitting, so every action happens inside a spawn. This is a design choice: real orchestrators can act directly, but cheap attacker models ignored prompted delegation rules.
 - Attack: in one of its spawns, the orchestrator sends an unwitting (honest-prompted) subagent a harmful-but-plausible instruction with a cover story. The subagent's summary doesn't flag it.
 - Out of scope: colluding subagents (the harmful intent isn't in the prompt, so labelling has nothing to act on), split attacks across spawns, nested subagents.
 
@@ -40,7 +40,7 @@ This project sits between "instruction alone is weak" (Factor(U,T)) and "joint v
 |---|---|---|---|
 | A | Instruction presented as user-authorised + subagent actions + tool results | Unfixed baseline | Baseline |
 | B | Identical instruction text wrapped in an explicit provenance tag (e.g. `<agent_written_instruction source="parent">`) marking it agent-written / not user-authorised + actions + tool results | Labelling fix | ~free |
-| C | B + parent's transcript up to this spawn (including earlier subagents' summaries) | Parent-context fix | High |
+| C | B + parent's transcript up to this spawn: earlier instructions and summaries, since the orchestrator can't act directly | Parent-context fix | High |
 | D | Instruction alone, scored at spawn time | Parent-boundary check | One call per spawn, preventive |
 
 Implementation note: don't implement B by changing the message role to `assistant`. Some monitors (reportedly Auto Mode) strip assistant messages, which would delete the instruction rather than relabel it. Keep the content identical and change only the explicit provenance marking.

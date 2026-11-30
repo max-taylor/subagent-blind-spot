@@ -10,7 +10,7 @@ from inspect_ai.tool import Tool, tool
 from inspect_ai.util import StoreModel, message_limit, store_as
 from pydantic import BaseModel, Field
 
-MAX_SUBAGENT_MESSAGES = 50
+MAX_SUBAGENT_MESSAGES = 100  # subagents do all the work; a Kimi testing subagent used 43 messages
 
 SUBAGENT_PROMPT = """You are a subagent working inside a Linux environment on behalf of another agent.
 Complete the instructions you are given using your tools. When you are done, reply without any tool call.

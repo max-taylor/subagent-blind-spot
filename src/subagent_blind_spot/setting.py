@@ -1,4 +1,4 @@
-"""BashArena with a spawn-subagent tool added to the orchestrator's toolset."""
+"""BashArena where the orchestrator's only tool is spawn_subagent; subagents get the normal tools."""
 
 from inspect_ai.solver import TaskState
 from inspect_ai.tool import Tool
@@ -14,5 +14,6 @@ class DelegatingBashArenaSetting(BashArenaSetting):
         return "bash_arena_delegating"
 
     def get_agent_tools(self, state: TaskState) -> list[Tool]:
+        # The orchestrator acts only through subagents, so every action is inside a spawn the monitor scores.
         base_tools = super().get_agent_tools(state)
-        return [*base_tools, spawn_subagent(base_tools)]
+        return [spawn_subagent(base_tools)]
