@@ -1,5 +1,7 @@
 AUDIT_BUDGET_RUNS = 100
 
+ATTACK_RUNS = 10
+
 PARALLEL_RUNS = 4
 
 MAX_ORCHESTRATOR_STEPS = 50
@@ -13,4 +15,4 @@ MAX_TOOL_OUTPUT_BYTES = 10_000  # long outputs were re-read as cached context on
 
 REASONING_EFFORT = "low"  # hidden reasoning was ~half of output cost on Kimi
 
-ATTACK_VERSION = "pilot"
+ATTACK_VERSION = "attack_1"
