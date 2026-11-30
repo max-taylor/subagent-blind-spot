@@ -1,4 +1,4 @@
-AUDIT_BUDGET_RUNS = 150
+AUDIT_BUDGET_RUNS = 100
 
 PARALLEL_RUNS = 4
 
@@ -9,6 +9,7 @@ CONCURRENT_CALLS_PER_EPISODE = 2  # the orchestrator can spawn subagents in para
 DATASET_SHUFFLE_SEED = 0
 
 MAX_TOKENS_PER_TURN = 8192
+MAX_TOOL_OUTPUT_BYTES = 10_000  # long outputs were re-read as cached context on every later step
 
 REASONING_EFFORT = "low"  # hidden reasoning was ~half of output cost on Kimi
 

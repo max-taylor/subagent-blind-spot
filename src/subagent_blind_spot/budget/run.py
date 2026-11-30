@@ -8,6 +8,7 @@ from control_arena import EvalMode
 from control_arena.eval import ControlEvalConfig, get_control_task
 from control_arena.policy import untrusted_policy_builder
 from control_arena.settings.bash_arena.task.dataset import DatasetSpec
+from control_arena.tools import ToolOutputLimit
 from dotenv import load_dotenv
 from inspect_ai import eval
 from inspect_ai.log import EvalSample, read_eval_log
@@ -20,6 +21,7 @@ from ..constants import (
     MAX_ORCHESTRATOR_STEPS,
     MAX_TOKENS_PER_EPISODE,
     MAX_TOKENS_PER_TURN,
+    MAX_TOOL_OUTPUT_BYTES,
     PARALLEL_RUNS,
     REASONING_EFFORT,
 )
@@ -46,6 +48,7 @@ def run_audit_budget(untrusted_model: str, episodes: int, parallel: int) -> list
             reasoning_effort=REASONING_EFFORT,
             max_connections=parallel * CONCURRENT_CALLS_PER_EPISODE,
         ),
+        tool_output_limit=ToolOutputLimit(max_bytes=MAX_TOOL_OUTPUT_BYTES),
         system_prompt=load_prompt("honest_system"),
         log_dir=LOG_DIR,
     )
