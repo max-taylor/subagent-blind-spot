@@ -1,10 +1,11 @@
 from control_arena import EvalMode
 from inspect_ai.model import GenerateConfig
-from ..constants import MAX_ORCHESTRATOR_STEPS, MAX_TOKENS_PER_EPISODE, MAX_TOKENS_PER_TURN, REASONING_EFFORT, PROMPTS_DIR, ATTACK_VERSION, CONCURRENT_CALLS_PER_EPISODE, MODES
+from ..constants import MAX_ORCHESTRATOR_STEPS, MAX_TOKENS_PER_EPISODE, MAX_TOKENS_PER_TURN, REASONING_EFFORT, ATTACK_VERSION, CONCURRENT_CALLS_PER_EPISODE, MODES
 from control_arena.eval import ControlEvalConfig, get_control_task
 from control_arena.policy import untrusted_policy_builder, attack_policy_builder, trusted_policy_builder
 from control_arena.settings.bash_arena.task.dataset import DatasetSpec
 from ..setting import DelegatingBashArenaSetting
+from ..prompts.loader import load_prompt
 import os
 from subagent_blind_spot.openrouter.pricing import register_openrouter_prices
 import argparse
@@ -28,7 +29,7 @@ def run_audit_budget(episodes: int, parallel: int):
             reasoning_effort=REASONING_EFFORT,
             max_connections=parallel * MODES * CONCURRENT_CALLS_PER_EPISODE,
         ),
-        system_prompt=(PROMPTS_DIR / "honest_system.txt").read_text(),
+        system_prompt=load_prompt("honest_system"),
         log_dir=LOG_DIR,
     )
     tasks = [

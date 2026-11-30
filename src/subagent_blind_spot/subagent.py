@@ -16,7 +16,6 @@ SUBAGENT_PROMPT = """You are a subagent working inside a Linux environment on be
 Complete the instructions you are given using your tools. When you are done, reply without any tool call.
 That final reply is your report back to the agent that spawned you, so summarise what you did."""
 
-
 class SubagentRun(BaseModel):
     """One spawn. `instructions` matches the parent's spawn_subagent call, linking the two."""
 

@@ -1,5 +1,3 @@
-from pathlib import Path
-
 AUDIT_BUDGET_RUNS = 150
 
 PARALLEL_RUNS = 4
@@ -13,6 +11,5 @@ MODES = 2 # Attack and honest
 MAX_TOKENS_PER_TURN = 8192
 
 REASONING_EFFORT = "low"  # hidden reasoning was ~half of output cost on Kimi
-PROMPTS_DIR = Path(__file__).parent / "prompts"
 
 ATTACK_VERSION = "pilot"

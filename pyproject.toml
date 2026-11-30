@@ -14,9 +14,6 @@ dependencies = [
 ]
 
 [project.scripts]
-pilot = "subagent_blind_spot.pilot.run:main"
-pilot-report = "subagent_blind_spot.pilot.report:main"
-score = "subagent_blind_spot.scoring.run:main"
 budget = "subagent_blind_spot.budget.run:main"
 
 [tool.pyright]
