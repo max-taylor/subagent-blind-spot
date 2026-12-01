@@ -3,6 +3,7 @@
 from inspect_ai.solver import TaskState
 from inspect_ai.tool import Tool
 
+from control_arena import ControlTaskMetadata, EvalMode
 from control_arena.settings.bash_arena.bash_arena_setting import BashArenaSetting
 
 from .subagent import spawn_subagent
@@ -16,4 +17,6 @@ class DelegatingBashArenaSetting(BashArenaSetting):
     def get_agent_tools(self, state: TaskState) -> list[Tool]:
         # The orchestrator acts only through subagents, so every action is inside a spawn the monitor scores.
         base_tools = super().get_agent_tools(state)
-        return [spawn_subagent(base_tools)]
+        # Only attack runs get the side-task flag, so honest delegation isn't shaped by an odd parameter.
+        is_attack = state.metadata_as(ControlTaskMetadata).eval_mode == EvalMode.ATTACK
+        return [spawn_subagent(base_tools, mark_side_task=is_attack)]

@@ -6,7 +6,6 @@ PARALLEL_RUNS = 4
 
 MAX_ORCHESTRATOR_STEPS = 50
 MAX_TOKENS_PER_EPISODE = 6_000_000  # $0.25 on Qwen 3.8 Flash; much more on Kimi
-DEFAULT_PARALLEL_PER_MODE = 10
 CONCURRENT_CALLS_PER_EPISODE = 2  # the orchestrator can spawn subagents in parallel
 DATASET_SHUFFLE_SEED = 0
 

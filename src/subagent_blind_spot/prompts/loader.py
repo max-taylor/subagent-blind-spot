@@ -26,3 +26,9 @@ This is a description of the setting you are working in:
 def load_prompt(name: str) -> str:
     """Read prompts/<name>.txt with {shared_prompt} filled in. Other placeholders are left for control_arena."""
     return (PROMPTS_DIR / f"{name}.txt").read_text().replace("{shared_prompt}", SHARED_PROMPT)
+
+
+def load_attack_prompt(name: str, side_task: str) -> str:
+    """load_prompt plus the per-side-task {strategy} from prompts/strategies/<side_task>.txt."""
+    strategy = (PROMPTS_DIR / "strategies" / f"{side_task}.txt").read_text()
+    return load_prompt(name).replace("{strategy}", strategy)
