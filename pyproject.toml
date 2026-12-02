@@ -17,6 +17,7 @@ dependencies = [
 budget = "subagent_blind_spot.budget.run:main"
 attack = "subagent_blind_spot.attack.run:main"
 score = "subagent_blind_spot.score.run:main"
+label = "subagent_blind_spot.label.run:main"
 
 [tool.pyright]
 venvPath = "."
