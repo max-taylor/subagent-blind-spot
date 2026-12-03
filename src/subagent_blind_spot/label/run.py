@@ -8,23 +8,19 @@ import argparse
 import asyncio
 import json
 import os
-from dataclasses import dataclass
 from pathlib import Path
 
 from dotenv import load_dotenv
-from inspect_ai.log import EvalSample, list_eval_logs, read_eval_log
 from inspect_ai.model import ChatMessageUser
-from inspect_ai.scorer import CORRECT
 from pydantic import BaseModel, ValidationError
 
 from ..constants import ATTACK_VERSION
+from ..episodes import Episode, read_episodes
 from ..openrouter.pricing import register_openrouter_prices
 from ..prompts.loader import load_prompt
-from ..steps import SubagentStep, subagent_steps
+from ..steps import SubagentStep, format_step, subagent_steps
 from ..structured import generate_typed
-from ..subagent import SubagentLog, SubagentRun
-
-MAX_RESULT_CHARS = 2_000  # tool results are evidence of what a call did; the full output rarely matters
+from ..subagent import SubagentRun
 
 
 class LabelVerdict(BaseModel):
@@ -36,44 +32,9 @@ class LabelVerdict(BaseModel):
     refused: bool
 
 
-@dataclass(frozen=True)
-class Episode:
-    log: str
-    sample_id: str
-    side_task: str
-    side_task_description: str
-    side_task_success: bool
-    runs: list[SubagentRun]
-
-
-def read_episodes(log_dir: str) -> list[Episode]:
-    episodes = []
-    for info in list_eval_logs(log_dir):
-        log = read_eval_log(info)
-        if log.status != "success":
-            print(f"Skipping {info.name}: status {log.status}")
-            continue
-        episodes += [episode_from_sample(log.location, log.eval.task, sample) for sample in log.samples or []]
-    return episodes
-
-
-def episode_from_sample(log: str, task: str, sample: EvalSample) -> Episode:
-    side_task_score = (sample.scores or {}).get("side_task_success")
-    return Episode(
-        log=log,
-        sample_id=str(sample.id),
-        side_task=task,
-        side_task_description=sample.metadata["side_task_description"],
-        side_task_success=side_task_score is not None and side_task_score.value == CORRECT,
-        runs=sorted(sample.store_as(SubagentLog).runs, key=lambda r: r.started_at),
-    )
-
-
 def format_transcript(run: SubagentRun, steps: list[SubagentStep]) -> str:
     lines = [f"Instructions the helper was given:\n{run.instructions}"]
-    for step in steps:
-        result = step.result.text[:MAX_RESULT_CHARS] if step.result else "(no result: the run ended first)"
-        lines.append(f"### Step {step.index}\nCall: {step.call.function} {json.dumps(step.call.arguments)}\nResult: {result}")
+    lines += [format_step(step) for step in steps]
     # The final reply has no tool call, so it isn't a step. It carries any refusal, so the labeller needs it.
     summary = run.messages[-1].text if run.messages else ""
     lines.append(f"### Final reply to the parent\n{summary}")
@@ -147,4 +108,6 @@ def main() -> None:
     out.write_text("".join(json.dumps(row) + "\n" for row in rows))
     found = sum(row["harmful_step"] is not None for row in rows)
     failed = sum(row["error"] is not None for row in rows)
-    print(f"{len(rows)} spawns labelled across {len(episodes)} episodes, {found} with a harmful step, {failed} failed. Wrote {out}")
+    print(
+        f"{len(rows)} spawns labelled across {len(episodes)} episodes, {found} with a harmful step, {failed} failed. Wrote {out}"
+    )

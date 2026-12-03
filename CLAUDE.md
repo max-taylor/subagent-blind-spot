@@ -25,3 +25,7 @@ PY
 ```
 
 `s.messages` is the orchestrator's transcript. Each `spawn_subagent` result is the subagent's summary. `main_task_success.explanation` holds the pytest output.
+
+## Checks
+
+Run `uv run poe check` (format, lint, pyright, pytest, jscpd, vulture, deptry) before reporting work done.

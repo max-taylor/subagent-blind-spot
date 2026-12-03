@@ -7,6 +7,7 @@ OPENROUTER_MODELS_URL = "https://openrouter.ai/api/v1/models"
 OPENROUTER_PREFIX = "openrouter/"
 TOKENS_PER_MILLION = 1_000_000
 
+
 def register_openrouter_prices(models: list[str]) -> None:
     catalog = {m["id"]: m["pricing"] for m in httpx.get(OPENROUTER_MODELS_URL, timeout=30).json()["data"]}
     for model in models:

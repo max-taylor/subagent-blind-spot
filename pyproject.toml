@@ -26,3 +26,49 @@ venv = ".venv"
 [build-system]
 requires = ["uv_build>=0.13.1,<0.14.0"]
 build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "deptry>=0.25.1",
+    "poethepoet>=0.49.0",
+    "pyright>=1.1.414",
+    "pytest>=9.2.0",
+    "ruff>=0.17.6",
+    "vulture>=2.16",
+]
+
+[tool.ruff]
+line-length = 120
+
+[tool.ruff.lint]
+extend-select = ["C901", "PLR0912", "PLR0915"]
+
+[tool.ruff.lint.mccabe]
+max-complexity = 15
+
+[tool.ruff.lint.pylint]
+max-branches = 15
+max-statements = 50
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["C901", "PLR0912", "PLR0915"]
+
+[tool.vulture]
+paths = ["src"]
+min_confidence = 80
+ignore_names = ["cls"]  # baseline: classmethod receiver
+
+[tool.pytest.ini_options]
+testpaths = ["src", "tests"]
+
+[tool.poe.tasks]
+format = "ruff format --check src"
+lint = "ruff check src"
+typecheck = "pyright src"
+test = { shell = "pytest -q; rc=$?; [ $rc -eq 5 ] && exit 0 || exit $rc" }
+dup = "npx --yes jscpd@4 src"
+dead = "vulture"
+deps = "deptry src"
+check = ["format", "lint", "typecheck", "test", "dup", "dead", "deps"]
+[tool.deptry.per_rule_ignores]
+DEP003 = ["inspect_ai", "pydantic"]  # baseline: used directly, installed via control-arena

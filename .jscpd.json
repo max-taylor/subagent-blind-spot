@@ -1,0 +1,9 @@
+{
+  "gitignore": true,
+  "minLines": 10,
+  "minTokens": 70,
+  "threshold": 1,
+  "format": ["python"],
+  "ignore": ["**/tests/**", "**/*_test.py", "**/test_*.py", "**/.venv/**"],
+  "reporters": ["console"]
+}

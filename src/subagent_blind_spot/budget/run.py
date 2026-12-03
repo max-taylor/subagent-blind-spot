@@ -48,7 +48,9 @@ def run_eval(untrusted_model: str, episodes: int, parallel: int) -> None:
         system_prompt=load_prompt("honest_system"),
         log_dir="logs/budget",
     )
-    task = get_control_task(setting, untrusted_policy_builder(), EvalMode.HONEST, eval_config=config, task_name="honest")
+    task = get_control_task(
+        setting, untrusted_policy_builder(), EvalMode.HONEST, eval_config=config, task_name="honest"
+    )
     locations = [log.location for log in eval([task], **config.eval_args())]
     for location in locations:
         print(location)

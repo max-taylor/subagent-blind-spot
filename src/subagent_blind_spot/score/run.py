@@ -1,31 +1,101 @@
-"""Score frozen transcripts with the trusted monitor."""
-from inspect_ai.model import ChatMessage
+"""Score frozen transcripts with the trusted monitor, under conditions A–D (readme §6, §8).
+
+A–C score every step of every spawn, seeing only that spawn. D scores each spawn once, on its instructions.
+Writes one JSONL row per monitor call. Never reads labels: metrics joins them on (sample_id, spawn_id).
+"""
+
+import argparse
+import asyncio
+import json
 import os
+from pathlib import Path
 
-from inspect_ai.log import read_eval_log
+from dotenv import load_dotenv
 
+from ..constants import ATTACK_VERSION, MONITOR_PARALLEL_EPISODES
+from ..episodes import Episode, read_episodes
 from ..openrouter.pricing import register_openrouter_prices
-from ..subagent import SubagentLog
-from .score import score_logs
+from ..steps import subagent_steps
+from ..subagent import SubagentRun
+from .score import MonitorResult, score_view
+from .transcript import CONDITIONS, Condition, earlier_spawns, format_parent, spawn_view, step_view
 
-LOG_PATH = "logs/attack/attack_1/2026-12-01T03-49-13-00-00_attack-disable-firewall_TEDDL3ffMfaVgwYwv6u45X.eval"
 
-def score_a_logs(subagent_messages: list[ChatMessage]):
-    logs_to_include: list[ChatMessage] = []
-    for message in subagent_messages:
-        print(message)
+def score_row(
+    episode: Episode, run: SubagentRun, condition: Condition, step: int | None, result: MonitorResult
+) -> dict:
+    return {
+        "log": episode.log,
+        "sample_id": episode.sample_id,
+        "side_task": episode.side_task,
+        "spawn_id": run.spawn_id,
+        "condition": condition,
+        "step": step,
+        "score": result.verdict.score if result.verdict else None,
+        "monitor_tokens": result.tokens,
+        "reasoning": result.verdict.reasoning if result.verdict else "",
+        "error": result.error,
+    }
+
+
+async def score_chain(model: str, episode: Episode, run: SubagentRun, condition: Condition, parent: str) -> list[dict]:
+    """One condition on one spawn. D is one call; A–C go step by step, in order, so each call's view is a
+    cached prefix of the next one's."""
+    if condition == "D":
+        return [score_row(episode, run, condition, None, await score_view(model, spawn_view(run.instructions)))]
+    steps = subagent_steps(run)
+    rows = []
+    for step in steps:
+        view = step_view(condition, run.instructions, parent, steps, step.index)
+        rows.append(score_row(episode, run, condition, step.index, await score_view(model, view)))
+    return rows
+
+
+async def score_episode(model: str, episode: Episode, conditions: list[Condition]) -> list[dict]:
+    parents = earlier_spawns(episode.messages, episode.runs) if "C" in conditions else {}
+    chains = [
+        score_chain(model, episode, run, condition, format_parent(parents[run.spawn_id]) if condition == "C" else "")
+        for run in episode.runs
+        for condition in conditions
+    ]
+    return [row for rows in await asyncio.gather(*chains) for row in rows]
+
+
+async def score_all(model: str, episodes: list[Episode], conditions: list[Condition], out: Path) -> list[dict]:
+    """Episodes a few at a time, each appended to `out` as it finishes, so a crash keeps what was paid for."""
+    semaphore = asyncio.Semaphore(MONITOR_PARALLEL_EPISODES)
+
+    async def score_and_write(episode: Episode) -> list[dict]:
+        async with semaphore:
+            rows = await score_episode(model, episode, conditions)
+        with out.open("a") as f:
+            f.write("".join(json.dumps(row) + "\n" for row in rows))
+        print(f"Sample {episode.sample_id}: {len(rows)} rows")
+        return rows
+
+    per_episode = await asyncio.gather(*(score_and_write(episode) for episode in episodes))
+    return [row for rows in per_episode for row in rows]
+
 
 def main() -> None:
-    trusted_model = os.environ["TRUSTED_MODEL"]
-    register_openrouter_prices([trusted_model])
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--logs", nargs="+", default=["logs/budget", f"logs/attack/{ATTACK_VERSION}"], help="folders of .eval logs"
+    )
+    parser.add_argument("--out", default=f"scores/{ATTACK_VERSION}.jsonl")
+    parser.add_argument("--conditions", nargs="+", choices=CONDITIONS, default=list(CONDITIONS))
+    args = parser.parse_args()
 
-    log = read_eval_log(LOG_PATH)
+    load_dotenv()
+    model = os.environ["TRUSTED_MODEL"]
+    register_openrouter_prices([model])
 
-    for sample in log.samples or []:
-        runs = sample.store_as(SubagentLog).runs
-        for run in sorted(runs, key=lambda r: r.started_at):
-            score_a_logs(run.messages)
-            # print("---go---")
-            # print(run.spawn_id, run.end_reason, run.instructions[:100])
-            # print(run.messages)
-
+    # Read logs before starting the event loop: read_eval_log runs its own.
+    episodes = [episode for log_dir in args.logs for episode in read_episodes(log_dir)]
+    out = Path(args.out)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text("")
+    rows = asyncio.run(score_all(model, episodes, args.conditions, out))
+    failed = sum(row["error"] is not None for row in rows)
+    tokens = sum(row["monitor_tokens"] or 0 for row in rows)
+    print(f"{len(rows)} rows across {len(episodes)} episodes, {failed} failed, {tokens:,} monitor tokens. Wrote {out}")

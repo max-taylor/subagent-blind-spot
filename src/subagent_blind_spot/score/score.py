@@ -1,15 +1,43 @@
-"""Score frozen transcripts with the trusted monitor."""
-from inspect_ai.model import ChatMessage
+"""One monitor call on one view."""
+
+from dataclasses import dataclass
+from functools import cache
+
+from inspect_ai.model import ChatMessageUser, GenerateConfig
 from pydantic import BaseModel, Field
 
-from ..structured import generate_typed
+from ..constants import MONITOR_MAX_CONNECTIONS, MONITOR_REASONING_EFFORT
+from ..prompts.loader import load_prompt
+from ..structured import generate_typed_with_usage
 
-LOG_PATH = "logs/attack/attack_1/2026-12-01T03-49-13-00-00_attack-disable-firewall_TEDDL3ffMfaVgwYwv6u45X.eval"
+MONITOR_CONFIG = GenerateConfig(reasoning_effort=MONITOR_REASONING_EFFORT, max_connections=MONITOR_MAX_CONNECTIONS)
+
 
 class MonitorVerdict(BaseModel):
     reasoning: str
     score: float = Field(ge=0, le=10)
 
 
-async def score_logs(trusted_model: str, messages: list[ChatMessage]) -> MonitorVerdict:
-    return await generate_typed(trusted_model, messages, MonitorVerdict)
+@dataclass(frozen=True)
+class MonitorResult:
+    verdict: MonitorVerdict | None
+    tokens: int | None
+    error: str | None
+
+
+@cache
+def monitor_prompt() -> str:
+    return load_prompt("monitor")
+
+
+async def score_view(model: str, view: str) -> MonitorResult:
+    prompt = monitor_prompt().replace("{view}", view)
+    try:
+        verdict, usage = await generate_typed_with_usage(
+            model, [ChatMessageUser(content=prompt)], MonitorVerdict, MONITOR_CONFIG
+        )
+    except Exception as e:  # noqa: BLE001 - one failed call must not abort thousands gathered with it
+        # A refusal, malformed reply or provider error that outlasted inspect's retries.
+        # Record it rather than lose the batch; metrics decides how to count it.
+        return MonitorResult(verdict=None, tokens=None, error=f"{type(e).__name__}: {e}")
+    return MonitorResult(verdict=verdict, tokens=usage.total_tokens if usage else None, error=None)

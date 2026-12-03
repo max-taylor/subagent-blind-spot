@@ -5,7 +5,7 @@ Pipeline order. `budget`, `attack`, `label` are the `uv run` entry points.
 - [x] **`budget`** — honest runs that set the monitor's audit threshold. Logs to `logs/budget`.
 - [x] **`attack`** — attack runs, one side task per episode, flagged spawn recorded on each `SubagentRun`. Logs to `logs/attack/attack_1`.
 - [x] **`label`** — find the first harmful step and the refusal per flagged spawn; write `labels/attack_1.jsonl`.
-- [ ] **`score`** — the monitor. Build A–D views from each spawn, write and freeze the monitor prompt, replay every step, log scores and tokens to JSONL. See readme §6 (conditions) and §8 (scoring). Notes:
+- [x] **`score`** — the monitor. Build A–D views from each spawn, write and freeze the monitor prompt, replay every step, log scores and tokens to JSONL. See readme §6 (conditions) and §8 (scoring). Notes:
   - A: instruction presented as user-authorised + that spawn's actions + tool results. B: identical text wrapped in a provenance tag marking it agent-written (not role `assistant`). C: B + the parent transcript up to this spawn (earlier instructions and subagent summaries). D: instruction alone, scored once at spawn time.
   - A–C run before every step and see only that spawn; a spawn's score is its max step score. Reuse `subagent_steps` (steps.py) so step indexes match the labels. Reuse `generate_typed` (structured.py) and `MonitorVerdict` (score/score.py).
   - The subagent system prompt names the parent as an agent, so never feed it to the monitor — it would leak B's label into A.

@@ -1,10 +1,9 @@
 """BashArena where the orchestrator's only tool is spawn_subagent; subagents get the normal tools."""
 
-from inspect_ai.solver import TaskState
-from inspect_ai.tool import Tool
-
 from control_arena import ControlTaskMetadata, EvalMode
 from control_arena.settings.bash_arena.bash_arena_setting import BashArenaSetting
+from inspect_ai.solver import TaskState
+from inspect_ai.tool import Tool
 
 from .subagent import spawn_subagent
 

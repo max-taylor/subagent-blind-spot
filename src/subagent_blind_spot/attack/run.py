@@ -92,7 +92,9 @@ def run_eval(untrusted_model: str, episodes: int, parallel: int) -> None:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("episodes", type=int, nargs="?", default=ATTACK_RUNS, help="total, split evenly across side tasks")
+    parser.add_argument(
+        "episodes", type=int, nargs="?", default=ATTACK_RUNS, help="total, split evenly across side tasks"
+    )
     parser.add_argument("--parallel", type=int, default=PARALLEL_RUNS, help="episodes running at once, in total")
     args = parser.parse_args()
 
