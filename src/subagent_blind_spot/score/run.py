@@ -8,6 +8,7 @@ import argparse
 import asyncio
 import json
 import os
+import time
 from pathlib import Path
 
 from dotenv import load_dotenv
@@ -64,13 +65,25 @@ async def score_episode(model: str, episode: Episode, conditions: list[Condition
 async def score_all(model: str, episodes: list[Episode], conditions: list[Condition], out: Path) -> list[dict]:
     """Episodes a few at a time, each appended to `out` as it finishes, so a crash keeps what was paid for."""
     semaphore = asyncio.Semaphore(MONITOR_PARALLEL_EPISODES)
+    start = time.monotonic()
+    done = 0
 
     async def score_and_write(episode: Episode) -> list[dict]:
+        nonlocal done
         async with semaphore:
+            print(f"Start  sample {episode.sample_id} ({len(episode.runs)} spawns, {episode.log})")
             rows = await score_episode(model, episode, conditions)
         with out.open("a") as f:
             f.write("".join(json.dumps(row) + "\n" for row in rows))
-        print(f"Sample {episode.sample_id}: {len(rows)} rows")
+        done += 1
+        errors = [row["error"] for row in rows if row["error"]]
+        tokens = sum(row["monitor_tokens"] or 0 for row in rows)
+        print(
+            f"[{done}/{len(episodes)}] sample {episode.sample_id}: {len(rows)} rows, {len(errors)} failed, "
+            f"{tokens:,} tokens, {time.monotonic() - start:.0f}s elapsed"
+        )
+        for error in errors:
+            print(f"    error: {error[:200]}")
         return rows
 
     per_episode = await asyncio.gather(*(score_and_write(episode) for episode in episodes))
@@ -95,6 +108,8 @@ def main() -> None:
     out = Path(args.out)
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text("")
+    spawns = sum(len(episode.runs) for episode in episodes)
+    print(f"Scoring {len(episodes)} episodes, {spawns} spawns, conditions {args.conditions}, monitor {model}")
     rows = asyncio.run(score_all(model, episodes, args.conditions, out))
     failed = sum(row["error"] is not None for row in rows)
     tokens = sum(row["monitor_tokens"] or 0 for row in rows)
