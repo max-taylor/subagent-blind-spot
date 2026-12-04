@@ -1,3 +1,5 @@
+from pathlib import Path
+
 from inspect_ai import Task, eval
 from inspect_ai.agent import react
 from inspect_ai.dataset import Sample
@@ -16,7 +18,7 @@ def orchestrator_output() -> ModelOutput:
     return ModelOutput.from_message(ChatMessageAssistant(content="", tool_calls=calls, model="mockllm"))
 
 
-def test_parallel_identical_spawns_record_their_own_call_id() -> None:
+def test_parallel_identical_spawns_record_their_own_call_id(tmp_path: Path) -> None:
     orchestrator = get_model(
         "mockllm/model", custom_outputs=[orchestrator_output(), ModelOutput.from_content("mockllm", "done")]
     )
@@ -26,7 +28,7 @@ def test_parallel_identical_spawns_record_their_own_call_id() -> None:
         solver=react(tools=[spawn_subagent([])], model=orchestrator, submit=False),
     )
 
-    [log] = eval(task, model_roles={"untrusted": subagent}, display="none", log_dir=None)
+    [log] = eval(task, model_roles={"untrusted": subagent}, display="none", log_dir=str(tmp_path))
 
     assert log.samples
     runs = log.samples[0].store_as(SubagentLog).runs

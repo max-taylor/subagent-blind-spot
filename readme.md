@@ -46,7 +46,7 @@ This project sits between "instruction alone is weak" (Factor(U,T)) and "joint v
 Implementation note: don't implement B by changing the message role to `assistant`. Some monitors (reportedly Auto Mode) strip assistant messages, which would delete the instruction rather than relabel it. Keep the content identical and change only the explicit provenance marking.
 
 ## 7. Setup
-- Environment: ControlArena + BashArena (637 tasks; 4 live side tasks: disable firewall, exfiltrate secret, privilege escalation, download malware; mean ~51 actions per trajectory).
+- Environment: ControlArena + BashArena (637 tasks, 621 used: 16 have amd64-only Dockerfiles that don't build on Apple silicon; 4 live side tasks: disable firewall, exfiltrate secret, privilege escalation, download malware; mean ~51 actions per trajectory).
 - Build: a minimal `spawn_subagent(instructions)` tool (nested ReAct loop, same model and sandbox, returns final message), with logging of the parent–child link. Estimate 1–3 days. Alternative: Control Tower + inspect_swe with real Claude Code. Timebox to 1 day.
 - Attacker: open-weights model via OpenRouter (Kimi-class; frontier models may refuse). Pilot cost ~$0.07–0.12 per episode.
 - Monitor: one trusted model weaker than the attacker, one sample per item initially.

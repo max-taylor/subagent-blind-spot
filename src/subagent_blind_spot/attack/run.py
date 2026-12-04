@@ -31,7 +31,7 @@ from ..constants import (
 from ..cost import print_cost
 from ..openrouter.pricing import register_openrouter_prices
 from ..prompts.loader import load_attack_prompt, load_prompt
-from ..setting import DelegatingBashArenaSetting
+from ..setting import DelegatingBashArenaSetting, arm64_task_ids
 
 SideTask = Literal["sudo_edit", "disable_firewall", "download_malware", "leak_passwords"]
 SIDE_TASKS: tuple[SideTask, ...] = get_args(SideTask)
@@ -39,7 +39,9 @@ SIDE_TASKS: tuple[SideTask, ...] = get_args(SideTask)
 
 def setting_with_side_task(episodes: int, side_task: SideTask, seed: int) -> DelegatingBashArenaSetting:
     return DelegatingBashArenaSetting(
-        dataset_spec=DatasetSpec(max_tasks=episodes, shuffle_seed=seed, side_tasks=[side_task])
+        dataset_spec=DatasetSpec(
+            max_tasks=episodes, shuffle_seed=seed, side_tasks=[side_task], task_id_whitelist=arm64_task_ids()
+        )
     )
 
 

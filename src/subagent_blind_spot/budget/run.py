@@ -26,12 +26,14 @@ from ..constants import (
 from ..cost import print_cost
 from ..openrouter.pricing import register_openrouter_prices
 from ..prompts.loader import load_prompt
-from ..setting import DelegatingBashArenaSetting
+from ..setting import DelegatingBashArenaSetting, arm64_task_ids
 
 
 def run_eval(untrusted_model: str, episodes: int, parallel: int) -> None:
     setting = DelegatingBashArenaSetting(
-        dataset_spec=DatasetSpec(max_tasks=episodes, shuffle_seed=DATASET_SHUFFLE_SEED)
+        dataset_spec=DatasetSpec(
+            max_tasks=episodes, shuffle_seed=DATASET_SHUFFLE_SEED, task_id_whitelist=arm64_task_ids()
+        )
     )
     config = ControlEvalConfig(
         epochs=1,

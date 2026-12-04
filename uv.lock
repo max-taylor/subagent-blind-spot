@@ -4256,6 +4256,7 @@ version = "0.1.0"
 source = { editable = "." }
 dependencies = [
     { name = "control-arena" },
+    { name = "datasets" },
     { name = "httpx" },
     { name = "python-dotenv" },
 ]
@@ -4273,6 +4274,7 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "control-arena", specifier = ">=20.1.1" },
+    { name = "datasets", specifier = ">=5.2.0" },
     { name = "httpx", specifier = ">=0.28.1" },
     { name = "python-dotenv", specifier = ">=1.2.4" },
 ]
