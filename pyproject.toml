@@ -11,7 +11,10 @@ dependencies = [
     "control-arena>=20.1.1",
     "datasets>=5.2.0",
     "httpx>=0.28.1",
+    "numpy>=2.5.5",
     "python-dotenv>=1.2.4",
+    "scikit-learn>=1.9.1",
+    "scipy>=1.18.1",
 ]
 
 [project.scripts]
@@ -19,6 +22,8 @@ budget = "subagent_blind_spot.budget.run:main"
 attack = "subagent_blind_spot.attack.run:main"
 score = "subagent_blind_spot.score.run:main"
 label = "subagent_blind_spot.label.run:main"
+metrics = "subagent_blind_spot.metrics.run:main"
+report = "subagent_blind_spot.report.run:main"
 
 [tool.pyright]
 venvPath = "."

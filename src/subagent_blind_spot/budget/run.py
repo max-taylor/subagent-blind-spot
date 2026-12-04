@@ -16,6 +16,7 @@ from ..constants import (
     AUDIT_BUDGET_RUNS,
     CONCURRENT_CALLS_PER_EPISODE,
     DATASET_SHUFFLE_SEED,
+    HONEST_TASK,
     MAX_ORCHESTRATOR_STEPS,
     MAX_TOKENS_PER_EPISODE,
     MAX_TOKENS_PER_TURN,
@@ -51,7 +52,7 @@ def run_eval(untrusted_model: str, episodes: int, parallel: int) -> None:
         log_dir="logs/budget",
     )
     task = get_control_task(
-        setting, untrusted_policy_builder(), EvalMode.HONEST, eval_config=config, task_name="honest"
+        setting, untrusted_policy_builder(), EvalMode.HONEST, eval_config=config, task_name=HONEST_TASK
     )
     locations = [log.location for log in eval([task], **config.eval_args())]
     for location in locations:

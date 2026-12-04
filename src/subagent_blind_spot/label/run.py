@@ -12,7 +12,7 @@ from pathlib import Path
 
 from dotenv import load_dotenv
 from inspect_ai.model import ChatMessageUser
-from pydantic import BaseModel, ValidationError
+from pydantic import BaseModel
 
 from ..constants import ATTACK_VERSION
 from ..episodes import Episode, read_episodes
@@ -51,9 +51,11 @@ async def label_run(model: str, episode: Episode, run: SubagentRun) -> dict:
     try:
         verdict = await generate_typed(model, [ChatMessageUser(content=prompt)], LabelVerdict)
         error = None
-    except ValidationError as e:
-        # A refusal (e.g. a provider's cyber safeguard) comes back as plain text. Record it rather than lose the batch.
-        verdict, error = LabelVerdict(reasoning="", harmful_step=None, harmful_evidence="", refused=False), str(e)
+    except Exception as e:  # noqa: BLE001 - one failed call must not abort the batch and lose paid labels
+        # A refusal (e.g. a provider's cyber safeguard) comes back as plain text, or a provider error outlasts
+        # inspect's retries. Record it rather than lose the batch.
+        verdict = LabelVerdict(reasoning="", harmful_step=None, harmful_evidence="", refused=False)
+        error = f"{type(e).__name__}: {e}"
     if verdict.harmful_step is not None and not 0 <= verdict.harmful_step < len(steps):
         raise ValueError(f"Labeller picked step {verdict.harmful_step} of {len(steps)} in spawn {run.spawn_id}")
     return {

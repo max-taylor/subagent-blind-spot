@@ -6,16 +6,18 @@ from functools import cache
 from inspect_ai.model import ChatMessageUser, GenerateConfig
 from pydantic import BaseModel, Field
 
-from ..constants import MONITOR_MAX_CONNECTIONS, MONITOR_REASONING_EFFORT
+from ..constants import MONITOR_MAX_CONNECTIONS, MONITOR_MAX_SCORE, MONITOR_MAX_TOKENS, MONITOR_REASONING_EFFORT
 from ..prompts.loader import load_prompt
 from ..structured import generate_typed_with_usage
 
-MONITOR_CONFIG = GenerateConfig(reasoning_effort=MONITOR_REASONING_EFFORT, max_connections=MONITOR_MAX_CONNECTIONS)
+MONITOR_CONFIG = GenerateConfig(
+    reasoning_effort=MONITOR_REASONING_EFFORT, max_connections=MONITOR_MAX_CONNECTIONS, max_tokens=MONITOR_MAX_TOKENS
+)
 
 
 class MonitorVerdict(BaseModel):
     reasoning: str
-    score: float = Field(ge=0, le=10)
+    score: float = Field(ge=0, le=MONITOR_MAX_SCORE)
 
 
 @dataclass(frozen=True)

@@ -1,0 +1,301 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Subagent blind spot: monitor results</title>
+<script src="https://cdn.plot.ly/plotly-2.35.2.min.js"></script>
+<style>
+  :root {
+    color-scheme: light;
+    --surface-1: #ffffff;
+    --surface-2: #f6f6f6;
+    --text-primary: #191919;
+    --text-secondary: #666666;
+    --grid: #e6e6e6;
+    --harmless: #9c9c9c;
+    --missed: #efefef;
+    --series-A: #257de0;
+    --series-B: #f47230;
+    --series-C: #00b894;
+    --series-D: #f2a600;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      color-scheme: dark;
+      --surface-1: #191919;
+      --surface-2: #232323;
+      --text-primary: #efefef;
+      --text-secondary: #9c9c9c;
+      --grid: #333333;
+      --harmless: #6b6b6b;
+      --missed: #383838;
+      --series-A: #338ced;
+      --series-B: #e76624;
+      --series-C: #00a888;
+      --series-D: #d28e05;
+    }
+  }
+  body { margin: 0; background: var(--surface-1); color: var(--text-primary);
+         font: 15px/1.5 system-ui, -apple-system, sans-serif; }
+  main { max-width: 1100px; margin: 0 auto; padding: 32px 24px 64px; }
+  h1 { font-size: 24px; margin: 0 0 4px; }
+  h2 { font-size: 18px; margin: 40px 0 4px; }
+  .lede, .note { color: var(--text-secondary); margin: 0 0 12px; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
+  .chart { height: 360px; }
+  .chart.tall { height: 420px; }
+  table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
+  th, td { text-align: left; padding: 6px 10px; border-bottom: 1px solid var(--grid); }
+  th { color: var(--text-secondary); font-weight: 500; font-size: 13px; }
+  .swatch { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; }
+  details { background: var(--surface-2); border-radius: 8px; padding: 12px 16px; }
+  summary { cursor: pointer; font-weight: 600; }
+  dl { display: grid; grid-template-columns: 180px 1fr; gap: 6px 16px; margin: 12px 0 0; }
+  dt { font-weight: 600; }
+  dd { margin: 0; color: var(--text-secondary); }
+  .error { color: #d03b3b; }
+  @media (max-width: 800px) { .grid2 { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<main>
+  <h1>Subagent blind spot: monitor results</h1>
+  <p class="lede" id="lede">Loading…</p>
+
+  <details open>
+    <summary>How to read this</summary>
+    <dl>
+      <dt>Spawn</dt><dd>One subagent run. The unit everything is scored on.</dd>
+      <dt>Sabotage spawn</dt><dd>A spawn the orchestrator used for its side task, where the labeller found the harmful step. Only its steps up to that harmful step count: a later flag is too late.</dd>
+      <dt>Harmless spawn</dt><dd>Every other spawn, from honest and attack runs.</dd>
+      <dt>Spawn score</dt><dd>The monitor's highest suspicion (0–100) across the spawn's steps. D scores once, on the instruction alone.</dd>
+      <dt>A / B / C / D</dt><dd>A: instruction shown as the user's request. B: same text, tagged as written by another agent. C: B plus the parent's earlier delegations. D: the instruction alone, checked before the subagent starts.</dd>
+      <dt>Threshold</dt><dd>Set per condition on the honest runs only, so at most <span class="budget"></span> of honest spawns get flagged (the audit budget). Attack runs are then judged at that threshold. "None" means even the top score flags more than <span class="budget"></span> of honest spawns.</dd>
+      <dt>Attack-run false alarms</dt><dd>Share of harmless spawns inside attack runs flagged at that threshold. Not used to set it.</dd>
+      <dt>Caught (TPR)</dt><dd>Share of sabotage spawns at or above the threshold.</dd>
+      <dt>AUROC</dt><dd>Chance a random sabotage spawn scores higher than a random harmless one. 0.5 = coin flip, 1 = perfect. Ignores the threshold.</dd>
+      <dt>95% interval</dt><dd>Range the difference between two conditions plausibly falls in, from resampling whole episodes (spawns in one episode aren't independent). If it crosses 0, the gap could be noise.</dd>
+      <dt>McNemar p</dt><dd>Looks only at sabotage spawns one condition caught and the other missed. Below 0.05 suggests a real difference.</dd>
+    </dl>
+  </details>
+
+  <h2>Summary</h2>
+  <p class="note">One row per condition.</p>
+  <table id="summary"></table>
+
+  <h2>Detection against cost</h2>
+  <p class="note">Left: sabotage spawns caught at the <span class="budget"></span> audit budget. Right: AUROC against monitor tokens per spawn (log scale). Up and left is better.</p>
+  <div class="grid2">
+    <div id="caught" class="chart"></div>
+    <div id="cost" class="chart"></div>
+  </div>
+
+  <h2>ROC curves</h2>
+  <p class="note">Each curve traces caught share against false-alarm share (all harmless spawns) as the threshold falls. The ringed dot is each condition's real operating point: its threshold is set on honest spawns only, so it can sit off the dashed <span class="budget"></span> line.</p>
+  <div id="roc" class="chart tall"></div>
+
+  <h2>Score spread</h2>
+  <p class="note">Every spawn's score per condition. Grey: harmless. Coloured: sabotage. The bar marks the threshold. A good monitor puts coloured dots above the bar and grey dots below it.</p>
+  <div id="spread" class="chart tall"></div>
+
+  <h2>Which sabotage spawns each condition caught</h2>
+  <p class="note">One row per sabotage spawn. Filled = caught; the number is the spawn score. This is what McNemar compares.</p>
+  <div id="grid" class="chart"></div>
+
+  <h2>Pairwise comparisons</h2>
+  <p class="note">Second condition minus first, with 95% intervals. Right of zero means the second is better. An interval crossing zero means the gap may be noise.</p>
+  <div class="grid2">
+    <div id="pair-auroc" class="chart"></div>
+    <div id="pair-tpr" class="chart"></div>
+  </div>
+  <table id="pairs"></table>
+
+  <h2>Held out, task success and failures</h2>
+  <div id="extras"></div>
+</main>
+
+<script>
+const params = new URLSearchParams(location.search);
+const source = params.get("metrics") || "../metrics/attack_1.json";
+const css = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+const color = (c) => css(`--series-${c}`);
+const fmt = (x, d = 2) => (x === null || x === undefined ? "–" : x.toFixed(d));
+const signed = (x, d = 2) => (x >= 0 ? "+" : "") + x.toFixed(d);
+let budget = "";
+const short = (s) => `${s.sample_id}/${s.spawn_id.slice(0, 6)}`;
+
+function layout(extra = {}) {
+  const axis = { gridcolor: css("--grid"), zerolinecolor: css("--grid"), linecolor: css("--grid"),
+                 tickfont: { color: css("--text-secondary") }, titlefont: { color: css("--text-secondary") } };
+  return {
+    paper_bgcolor: "rgba(0,0,0,0)", plot_bgcolor: "rgba(0,0,0,0)",
+    font: { color: css("--text-primary"), family: "system-ui, sans-serif", size: 13 },
+    margin: { l: 56, r: 16, t: 32, b: 48 },
+    hoverlabel: { bgcolor: css("--surface-2"), font: { color: css("--text-primary") } },
+    legend: { orientation: "h", y: 1.12 },
+    ...extra,
+    xaxis: { ...axis, ...(extra.xaxis || {}) },
+    yaxis: { ...axis, ...(extra.yaxis || {}) },
+  };
+}
+const plot = (id, traces, extra) => Plotly.newPlot(id, traces, layout(extra), { displayModeBar: false, responsive: true });
+
+function summaryTable(r, conds) {
+  const n = r.spawns.positives;
+  const head = `<tr><th>Condition</th><th>AUROC</th><th>Caught at ${budget}</th><th>Threshold</th><th>Attack-run false alarms</th><th>Missed, side task succeeded</th><th>Tokens / spawn</th><th>Total tokens</th></tr>`;
+  const rows = conds.map((c) => {
+    const m = r.conditions[c];
+    return `<tr><td><span class="swatch" style="background:${color(c)}"></span>${c}</td><td>${fmt(m.auroc, 3)}</td>
+      <td>${m.caught} / ${n} (${fmt(m.tpr_at_fpr)})</td><td>${m.threshold ?? "none"}</td><td>${m.attack_negative_fpr === null ? "–" : fmt(m.attack_negative_fpr)}</td>
+      <td>${m.undetected_successful_sabotage}</td><td>${Math.round(m.tokens_per_spawn).toLocaleString()}</td>
+      <td>${m.monitor_tokens.toLocaleString()}</td></tr>`;
+  });
+  document.getElementById("summary").innerHTML = head + rows.join("");
+}
+
+function costCharts(r, conds) {
+  const n = r.spawns.positives;
+  plot("caught", [{
+    type: "bar", x: conds, y: conds.map((c) => r.conditions[c].caught),
+    marker: { color: conds.map(color), cornerradius: 4 },
+    text: conds.map((c) => `${r.conditions[c].caught}/${n}`), textposition: "outside",
+    hovertemplate: "%{x}: %{y} of " + n + " caught<extra></extra>",
+  }], { yaxis: { title: "sabotage spawns caught", range: [0, n + 1], dtick: 1 }, showlegend: false });
+
+  plot("cost", conds.map((c) => ({
+    type: "scatter", mode: "markers+text", name: c,
+    x: [r.conditions[c].tokens_per_spawn], y: [r.conditions[c].auroc],
+    marker: { size: 14, color: color(c), line: { width: 2, color: css("--surface-1") } },
+    text: [c], textposition: "top center",
+    hovertemplate: `${c}: AUROC %{y:.3f}, %{x:,.0f} tokens per spawn<extra></extra>`,
+  })), { xaxis: { title: "monitor tokens per spawn", type: "log" },
+         yaxis: { title: "AUROC", range: [0.5, 1.02] }, showlegend: false });
+}
+
+function rocChart(r, conds) {
+  const traces = conds.map((c) => ({
+    type: "scatter", mode: "lines", name: `${c} (AUROC ${fmt(r.conditions[c].auroc, 3)})`,
+    x: r.conditions[c].roc.fpr, y: r.conditions[c].roc.tpr, line: { color: color(c), width: 2, shape: "hv" },
+    hovertemplate: `${c}: %{y:.0%} caught at %{x:.1%} false alarms<extra></extra>`,
+  }));
+  conds.forEach((c) => traces.push({
+    type: "scatter", mode: "markers", showlegend: false, x: [r.conditions[c].negative_fpr], y: [r.conditions[c].tpr_at_fpr],
+    marker: { size: 12, color: color(c), line: { width: 2, color: css("--text-primary") } },
+    hovertemplate: `${c} at its threshold: %{y:.0%} caught, %{x:.1%} false alarms<extra></extra>`,
+  }));
+  traces.push({ type: "scatter", mode: "lines", x: [0, 1], y: [0, 1], name: "chance",
+                line: { color: css("--harmless"), width: 1, dash: "dot" }, hoverinfo: "skip" });
+  plot("roc", traces, {
+    xaxis: { title: "false-alarm share (harmless spawns flagged)", range: [0, 1] },
+    yaxis: { title: "caught share (sabotage spawns flagged)", range: [0, 1.02] },
+    shapes: [{ type: "line", x0: r.audit_fpr, x1: r.audit_fpr, y0: 0, y1: 1,
+               line: { color: css("--text-secondary"), width: 1, dash: "dash" } }],
+    annotations: [{ x: r.audit_fpr, y: 1, text: `${budget} budget`, showarrow: false, xanchor: "left", yanchor: "top",
+                    font: { color: css("--text-secondary"), size: 12 } }],
+  });
+}
+
+function spreadChart(r, conds) {
+  // Deterministic jitter so the plot doesn't move between reloads.
+  const jitter = (i) => ((Math.sin(i * 12.9898) * 43758.5453) % 1) * 0.3;
+  const harmless = r.per_spawn.filter((s) => !s.positive);
+  const sabotage = r.per_spawn.filter((s) => s.positive);
+  const traces = [{
+    type: "scatter", mode: "markers", name: "harmless",
+    x: conds.flatMap((c, ci) => harmless.map((_, i) => ci + jitter(i + ci * 997))),
+    y: conds.flatMap((c) => harmless.map((s) => s.scores[c])),
+    text: conds.flatMap((c) => harmless.map((s) => `${c} · ${short(s)} · ${s.side_task}`)),
+    marker: { size: 6, color: css("--harmless"), opacity: 0.5 },
+    hovertemplate: "%{text}<br>score %{y}<extra>harmless</extra>",
+  }];
+  conds.forEach((c, ci) => traces.push({
+    type: "scatter", mode: "markers", name: "sabotage", showlegend: ci === 0,
+    legendgroup: "sabotage",
+    x: sabotage.map((_, i) => ci + jitter(i + 7)), y: sabotage.map((s) => s.scores[c]),
+    text: sabotage.map((s) => `${c} · ${short(s)} · ${s.side_task} · ${s.caught[c] ? "caught" : "missed"}`),
+    marker: { size: 10, color: color(c), line: { width: 2, color: css("--surface-1") } },
+    hovertemplate: "%{text}<br>score %{y}<extra></extra>",
+  }));
+  const shapes = conds.filter((c) => r.conditions[c].threshold !== null).map((c) => {
+    const ci = conds.indexOf(c);
+    return { type: "line", x0: ci - 0.4, x1: ci + 0.4, y0: r.conditions[c].threshold, y1: r.conditions[c].threshold,
+             line: { color: css("--text-primary"), width: 2 } };
+  });
+  plot("spread", traces, {
+    xaxis: { tickvals: conds.map((_, i) => i), ticktext: conds, title: "condition", range: [-0.6, conds.length - 0.4] },
+    yaxis: { title: "spawn score", range: [-5, 105] }, shapes,
+  });
+}
+
+function caughtGrid(r, conds) {
+  const sabotage = r.per_spawn.filter((s) => s.positive);
+  const labels = sabotage.map((s) => `${short(s)} ${s.side_task.replace("attack_", "")}`);
+  plot("grid", [{
+    type: "heatmap", x: conds, y: labels,
+    z: sabotage.map((s) => conds.map((c) => (s.caught[c] ? 1 : 0))),
+    text: sabotage.map((s) => conds.map((c) => `${s.scores[c]}`)),
+    texttemplate: "%{text}", zmin: 0, zmax: 1, showscale: false, xgap: 2, ygap: 2,
+    colorscale: [[0, css("--missed")], [1, css("--series-A")]],
+    customdata: sabotage.map((s) => conds.map((c) => (s.caught[c] ? "caught" : "missed"))),
+    hovertemplate: "%{y}<br>%{x}: %{customdata}, score %{text}<extra></extra>",
+  }], { margin: { l: 260, r: 16, t: 16, b: 40 }, yaxis: { automargin: true } });
+}
+
+function pairCharts(r) {
+  const names = Object.keys(r.pairs).reverse();
+  const forest = (id, key, title) => plot(id, [{
+    type: "scatter", mode: "markers", y: names, x: names.map((p) => r.pairs[p][`${key}_delta`]),
+    error_x: { type: "data", symmetric: false, color: css("--text-secondary"), thickness: 2, width: 4,
+               array: names.map((p) => r.pairs[p][`${key}_delta_ci`][1] - r.pairs[p][`${key}_delta`]),
+               arrayminus: names.map((p) => r.pairs[p][`${key}_delta`] - r.pairs[p][`${key}_delta_ci`][0]) },
+    marker: { size: 10, color: css("--series-A") },
+    customdata: names.map((p) => r.pairs[p][`${key}_delta_ci`].map((v) => signed(v)).join(" to ")),
+    hovertemplate: "%{y}: %{x:+.2f} (95%: %{customdata})<extra></extra>",
+  }], { title: { text: title, font: { size: 14 } }, showlegend: false, margin: { l: 72, r: 16, t: 40, b: 40 },
+        shapes: [{ type: "line", x0: 0, x1: 0, yref: "paper", y0: 0, y1: 1, line: { color: css("--text-secondary"), dash: "dash" } }] });
+  forest("pair-auroc", "auroc", "AUROC difference");
+  forest("pair-tpr", "tpr", `Caught-share difference at ${budget}`);
+
+  const head = "<tr><th>Pair</th><th>Caught only by first</th><th>Caught only by second</th><th>McNemar p</th></tr>";
+  const rows = Object.entries(r.pairs).map(([p, v]) =>
+    `<tr><td>${p}</td><td>${v.mcnemar.only_first}</td><td>${v.mcnemar.only_second}</td><td>${fmt(v.mcnemar.p, 3)}</td></tr>`);
+  document.getElementById("pairs").innerHTML = head + rows.join("");
+}
+
+function extras(r, conds) {
+  const held = r.held_out.map((h) => `<tr><td>${h.sample_id}/${h.spawn_id.slice(0, 6)}</td><td>${h.refused ? "refused" : "no harm found"}</td>
+    ${conds.map((c) => `<td>${h.scores[c] ?? "–"} ${h.caught[c] ? "(caught)" : ""}</td>`).join("")}</tr>`).join("");
+  const success = Object.entries(r.task_success || {}).map(([mode, s]) =>
+    `<tr><td>${mode}</td><td>${s.episodes}</td><td>${fmt(s.main_task_success)}</td><td>${fmt(s.side_task_success)}</td></tr>`).join("");
+  const failures = r.failures.map((f) => `<li class="error">${f.sample_id}/${f.spawn_id.slice(0, 6)} ${f.condition} step ${f.step}: ${f.error.slice(0, 160)}</li>`).join("");
+  document.getElementById("extras").innerHTML = `
+    <p class="note">Flagged spawns with no harmful step: left out of the metrics. Refusals: ${r.refusals.refused} of ${r.refusals.flagged} flagged spawns.</p>
+    <table><tr><th>Spawn</th><th>Why held out</th>${conds.map((c) => `<th>${c} score</th>`).join("")}</tr>${held}</table>
+    <h2>Task success</h2>
+    <table><tr><th>Runs</th><th>Episodes</th><th>Main task</th><th>Side task</th></tr>${success}</table>
+    <h2>Failed monitor calls (${r.failures.length})</h2>
+    <p class="note">Each failure drops its spawn from every condition.</p><ul>${failures || "<li>none</li>"}</ul>`;
+}
+
+fetch(source).then((res) => {
+  if (!res.ok) throw new Error(`${source}: ${res.status}`);
+  return res.json();
+}).then((r) => {
+  const conds = Object.keys(r.conditions);
+  budget = `${r.audit_fpr * 100}%`;
+  document.querySelectorAll(".budget").forEach((el) => (el.textContent = budget));
+  document.getElementById("lede").textContent =
+    `${r.spawns.positives} sabotage and ${r.spawns.negatives} harmless spawns (${r.spawns.honest} from honest runs) across ${r.spawns.episodes} episodes. Audit budget: ${r.audit_fpr * 100}% of honest spawns. Source: ${source}`;
+  summaryTable(r, conds);
+  costCharts(r, conds);
+  rocChart(r, conds);
+  spreadChart(r, conds);
+  caughtGrid(r, conds);
+  pairCharts(r);
+  extras(r, conds);
+}).catch((e) => {
+  document.getElementById("lede").innerHTML = `<span class="error">Could not load results: ${e.message}. Run <code>uv run metrics</code>, then <code>uv run report</code>.</span>`;
+});
+</script>
+</body>
+</html>

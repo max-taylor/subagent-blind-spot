@@ -97,6 +97,7 @@ def main() -> None:
     )
     parser.add_argument("--out", default=f"scores/{ATTACK_VERSION}.jsonl")
     parser.add_argument("--conditions", nargs="+", choices=CONDITIONS, default=list(CONDITIONS))
+    parser.add_argument("--samples", nargs="+", help="only these sample ids (default: all)")
     args = parser.parse_args()
 
     load_dotenv()
@@ -105,6 +106,8 @@ def main() -> None:
 
     # Read logs before starting the event loop: read_eval_log runs its own.
     episodes = [episode for log_dir in args.logs for episode in read_episodes(log_dir)]
+    if args.samples:
+        episodes = [episode for episode in episodes if episode.sample_id in args.samples]
     out = Path(args.out)
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text("")
