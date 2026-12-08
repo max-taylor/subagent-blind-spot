@@ -14,9 +14,9 @@ from dotenv import load_dotenv
 from inspect_ai.model import ChatMessageUser
 from pydantic import BaseModel
 
-from ..constants import ATTACK_VERSION
 from ..episodes import Episode, read_episodes
 from ..openrouter.pricing import register_openrouter_prices
+from ..paths import ATTACK_LOGS, LABELS
 from ..prompts.loader import load_prompt
 from ..steps import SubagentStep, format_step, subagent_steps
 from ..structured import generate_typed
@@ -93,8 +93,8 @@ async def label_all(model: str, episodes: list[Episode]) -> list[dict]:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--logs", default=f"logs/attack/{ATTACK_VERSION}", help="folder of attack .eval logs")
-    parser.add_argument("--out", default=f"labels/{ATTACK_VERSION}.jsonl")
+    parser.add_argument("--logs", default=ATTACK_LOGS, help="folder of attack .eval logs")
+    parser.add_argument("--out", default=LABELS)
     args = parser.parse_args()
 
     load_dotenv()

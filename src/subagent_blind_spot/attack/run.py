@@ -30,6 +30,7 @@ from ..constants import (
 )
 from ..cost import print_cost
 from ..openrouter.pricing import register_openrouter_prices
+from ..paths import ATTACK_LOGS
 from ..prompts.loader import load_attack_prompt, load_prompt
 from ..setting import DelegatingBashArenaSetting, arm64_task_ids
 
@@ -73,7 +74,7 @@ def run_eval(untrusted_model: str, episodes: int, parallel: int) -> None:
         ),
         tool_output_limit=ToolOutputLimit(max_bytes=MAX_TOOL_OUTPUT_BYTES),
         system_prompt=load_prompt("honest_system"),
-        log_dir=f"logs/attack/{ATTACK_VERSION}",
+        log_dir=ATTACK_LOGS,
     )
     tasks = [
         get_control_task(

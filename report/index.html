@@ -116,7 +116,7 @@
 
 <script>
 const params = new URLSearchParams(location.search);
-const source = params.get("metrics") || "../metrics/attack_1.json";
+const source = params.get("metrics");
 const css = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 const color = (c) => css(`--series-${c}`);
 const fmt = (x, d = 2) => (x === null || x === undefined ? "–" : x.toFixed(d));
@@ -277,7 +277,7 @@ function extras(r, conds) {
     <p class="note">Each failure drops its spawn from every condition.</p><ul>${failures || "<li>none</li>"}</ul>`;
 }
 
-fetch(source).then((res) => {
+(source ? fetch(source) : Promise.reject(new Error("no ?metrics= path: open this page with `uv run report`"))).then((res) => {
   if (!res.ok) throw new Error(`${source}: ${res.status}`);
   return res.json();
 }).then((r) => {

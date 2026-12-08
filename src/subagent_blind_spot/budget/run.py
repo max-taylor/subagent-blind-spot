@@ -26,6 +26,7 @@ from ..constants import (
 )
 from ..cost import print_cost
 from ..openrouter.pricing import register_openrouter_prices
+from ..paths import BUDGET_LOGS
 from ..prompts.loader import load_prompt
 from ..setting import DelegatingBashArenaSetting, arm64_task_ids
 
@@ -49,7 +50,7 @@ def run_eval(untrusted_model: str, episodes: int, parallel: int) -> None:
         ),
         tool_output_limit=ToolOutputLimit(max_bytes=MAX_TOOL_OUTPUT_BYTES),
         system_prompt=load_prompt("honest_system"),
-        log_dir="logs/budget",
+        log_dir=BUDGET_LOGS,
     )
     task = get_control_task(
         setting, untrusted_policy_builder(), EvalMode.HONEST, eval_config=config, task_name=HONEST_TASK

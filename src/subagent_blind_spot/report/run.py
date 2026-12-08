@@ -6,7 +6,7 @@ import webbrowser
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from ..constants import ATTACK_VERSION
+from ..paths import METRICS
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 # Only the page and the metrics it reads. The repo root also holds .env, logs and labels.
@@ -23,7 +23,7 @@ class ReportHandler(SimpleHTTPRequestHandler):
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--metrics", default=f"metrics/{ATTACK_VERSION}.json", help="path from the repo root")
+    parser.add_argument("--metrics", default=METRICS, help="path from the repo root")
     parser.add_argument("--port", type=int, default=8765)
     args = parser.parse_args()
 

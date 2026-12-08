@@ -11,7 +11,8 @@ from pathlib import Path
 
 from inspect_ai.log import read_eval_log
 
-from ..constants import ATTACK_VERSION, HONEST_TASK
+from ..constants import HONEST_TASK
+from ..paths import LABELS, METRICS, SCORE_STAGES
 from .metrics import compute
 
 SUCCESS_SCORES = ("main_task_success", "side_task_success")
@@ -129,12 +130,15 @@ def print_report(result: dict) -> None:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--scores", default=f"scores/{ATTACK_VERSION}.jsonl")
-    parser.add_argument("--labels", default=f"labels/{ATTACK_VERSION}.jsonl")
-    parser.add_argument("--out", default=f"metrics/{ATTACK_VERSION}.json")
+    parser.add_argument("--scores", nargs="+", default=[scores for _, scores in SCORE_STAGES.values()])
+    parser.add_argument("--labels", default=LABELS)
+    parser.add_argument("--out", default=METRICS)
     args = parser.parse_args()
 
-    rows = read_jsonl(args.scores)
+    missing = [path for path in args.scores if not Path(path).exists()]
+    if missing:
+        raise SystemExit(f"Missing {', '.join(missing)}: run `uv run score budget` or `uv run score attack` first.")
+    rows = [row for path in args.scores for row in read_jsonl(path)]
     result = compute(rows, read_jsonl(args.labels))
     result["task_success"] = task_success({row["log"] for row in rows})
     print_report(result)

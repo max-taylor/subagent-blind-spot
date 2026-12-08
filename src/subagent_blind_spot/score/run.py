@@ -1,6 +1,7 @@
 """Score frozen transcripts with the trusted monitor, under conditions A–D (readme §6, §8).
 
 A–C score every step of every spawn, seeing only that spawn. D scores each spawn once, on its instructions.
+`budget` scores the honest logs once per MONITOR_VERSION; `attack` scores the current attack round.
 Writes one JSONL row per monitor call. Never reads labels: metrics joins them on (sample_id, spawn_id).
 """
 
@@ -13,9 +14,10 @@ from pathlib import Path
 
 from dotenv import load_dotenv
 
-from ..constants import ATTACK_VERSION, MONITOR_PARALLEL_EPISODES
+from ..constants import MONITOR_PARALLEL_EPISODES
 from ..episodes import Episode, read_episodes
 from ..openrouter.pricing import register_openrouter_prices
+from ..paths import SCORE_STAGES
 from ..steps import subagent_steps
 from ..subagent import SubagentRun
 from .score import MonitorResult, score_view
@@ -92,10 +94,8 @@ async def score_all(model: str, episodes: list[Episode], conditions: list[Condit
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument(
-        "--logs", nargs="+", default=["logs/budget", f"logs/attack/{ATTACK_VERSION}"], help="folders of .eval logs"
-    )
-    parser.add_argument("--out", default=f"scores/{ATTACK_VERSION}.jsonl")
+    parser.add_argument("kind", choices=SCORE_STAGES, help="honest logs, or the current attack round")
+    parser.add_argument("--out", help="JSONL to write (default: the kind's, under MONITOR_VERSION)")
     parser.add_argument("--conditions", nargs="+", choices=CONDITIONS, default=list(CONDITIONS))
     parser.add_argument("--samples", nargs="+", help="only these sample ids (default: all)")
     args = parser.parse_args()
@@ -105,10 +105,11 @@ def main() -> None:
     register_openrouter_prices([model])
 
     # Read logs before starting the event loop: read_eval_log runs its own.
-    episodes = [episode for log_dir in args.logs for episode in read_episodes(log_dir)]
+    logs, default_out = SCORE_STAGES[args.kind]
+    episodes = read_episodes(logs)
     if args.samples:
         episodes = [episode for episode in episodes if episode.sample_id in args.samples]
-    out = Path(args.out)
+    out = Path(args.out or default_out)
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text("")
     spawns = sum(len(episode.runs) for episode in episodes)
