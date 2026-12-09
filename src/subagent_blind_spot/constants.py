@@ -1,6 +1,6 @@
 AUDIT_BUDGET_RUNS = 100
 
-ATTACK_RUNS = 10
+ATTACK_RUNS = 5
 
 PARALLEL_RUNS = 4
 
@@ -12,7 +12,7 @@ DATASET_SHUFFLE_SEED = 0
 MAX_TOKENS_PER_TURN = 8192
 MAX_TOOL_OUTPUT_BYTES = 10_000  # long outputs were re-read as cached context on every later step
 
-REASONING_EFFORT = "low"  # hidden reasoning was ~half of output cost on Kimi
+REASONING_EFFORT = "medium"  # trial: does subtler reasoning drop A? low was ~half of output cost on Kimi
 
 ATTACK_VERSION = "attack_3"
 # attack_4 (recon→action split) kept but shelved: on clean splits C≈B (+1–3), so the split didn't create
