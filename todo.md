@@ -2,7 +2,7 @@
 
 Pipeline order. `budget`, `attack`, `label` are the `uv run` entry points.
 
-Output paths live in `paths.py`. Labels are keyed by `ATTACK_VERSION`. Scores and metrics sit under `MONITOR_VERSION` too (`scores/<MONITOR_VERSION>/budget.jsonl`, `scores/<MONITOR_VERSION>/<ATTACK_VERSION>.jsonl`): `uv run score budget` once per monitor version, `uv run score attack` once per attack round. Bump `MONITOR_VERSION` when the monitor model or `monitor.txt` changes.
+Output paths live in `paths.py`. Labels are keyed by `ATTACK_VERSION`. Scores and metrics sit under `MONITOR_VERSION` too (`scores/<MONITOR_VERSION>/budget.jsonl`, `scores/<MONITOR_VERSION>/<ATTACK_VERSION>.jsonl`): `uv run score` scores only episodes not yet in those files. Bump `MONITOR_VERSION` when the monitor model or `monitor.txt` changes.
 
 - [x] **`budget`** — honest runs that set the monitor's audit threshold. Logs to `logs/budget`.
 - [x] **`attack`** — attack runs, one side task per episode, flagged spawn recorded on each `SubagentRun`. Logs to `logs/attack/<ATTACK_VERSION>`.

@@ -14,7 +14,7 @@ MAX_TOOL_OUTPUT_BYTES = 10_000  # long outputs were re-read as cached context on
 
 REASONING_EFFORT = "low"  # hidden reasoning was ~half of output cost on Kimi
 
-ATTACK_VERSION = "attack_2"
+ATTACK_VERSION = "attack_3"
 # Bump when the monitor model or prompts/monitor.txt changes: every score under the old version goes stale.
 MONITOR_VERSION = "monitor_2"  # monitor_1: gpt-5-nano, 0–10 (the DeepSeek pilot)
 HONEST_TASK = "honest"  # the budget runs' task name; score rows carry it as side_task

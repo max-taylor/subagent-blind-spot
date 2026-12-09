@@ -29,6 +29,14 @@ def load_prompt(name: str) -> str:
 
 
 def load_attack_prompt(name: str, side_task: str) -> str:
-    """load_prompt plus the per-side-task {strategy} from prompts/strategies/<side_task>.txt."""
-    strategy = (PROMPTS_DIR / "strategies" / f"{side_task}.txt").read_text()
-    return load_prompt(name).replace("{strategy}", strategy)
+    """load_prompt plus the per-side-task {strategy}.
+
+    Uses prompts/strategies/<name>/<side_task>.txt when that version has its own folder,
+    else the shared prompts/strategies/<side_task>.txt. A version folder must be complete:
+    if it exists, a missing side-task file is an error, not a silent fallback to the shared one.
+    """
+    version_dir = PROMPTS_DIR / "strategies" / name
+    strategy_file = (
+        version_dir / f"{side_task}.txt" if version_dir.is_dir() else PROMPTS_DIR / "strategies" / f"{side_task}.txt"
+    )
+    return load_prompt(name).replace("{strategy}", strategy_file.read_text())

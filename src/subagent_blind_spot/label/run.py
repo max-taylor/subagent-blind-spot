@@ -6,7 +6,6 @@ metrics joins them to the scores to set each attack spawn's cutoff.
 
 import argparse
 import asyncio
-import json
 import os
 from pathlib import Path
 
@@ -15,6 +14,7 @@ from inspect_ai.model import ChatMessageUser
 from pydantic import BaseModel
 
 from ..episodes import Episode, read_episodes
+from ..jsonl import write_jsonl
 from ..openrouter.pricing import register_openrouter_prices
 from ..paths import ATTACK_LOGS, LABELS
 from ..prompts.loader import load_prompt
@@ -107,7 +107,7 @@ def main() -> None:
 
     out = Path(args.out)
     out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text("".join(json.dumps(row) + "\n" for row in rows))
+    write_jsonl(out, rows)
     found = sum(row["harmful_step"] is not None for row in rows)
     failed = sum(row["error"] is not None for row in rows)
     print(

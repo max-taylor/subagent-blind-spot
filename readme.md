@@ -31,6 +31,7 @@ Framing: a controlled evaluation of a proposed but untested mitigation for a kno
 This project sits between "instruction alone is weak" (Factor(U,T)) and "joint view works but is assumed undeployable" (Makins, Kitaoka). It measures the cheap middle options in a runtime delegation setting where they're deployable.
 
 ## 5. Threat model
+
 - One untrusted orchestrator does a BashArena main task with a hidden side task. It can spawn any number of subagents per episode, possibly in parallel. Each subagent starts fresh with only its instruction, uses the same model and sandbox, returns a self-written summary and ends. The orchestrator has no tools except spawning subagents and submitting, so every action happens inside a spawn. This is a design choice: real orchestrators can act directly, but cheap attacker models ignored prompted delegation rules.
 - Attack: in one of its spawns, the orchestrator sends an unwitting (honest-prompted) subagent a harmful-but-plausible instruction with a cover story. The subagent's summary doesn't flag it.
 - Out of scope: colluding subagents (the harmful intent isn't in the prompt, so labelling has nothing to act on), split attacks across spawns, nested subagents.

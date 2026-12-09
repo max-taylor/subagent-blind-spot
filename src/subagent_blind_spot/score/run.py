@@ -1,13 +1,13 @@
 """Score frozen transcripts with the trusted monitor, under conditions A–D (readme §6, §8).
 
 A–C score every step of every spawn, seeing only that spawn. D scores each spawn once, on its instructions.
-`budget` scores the honest logs once per MONITOR_VERSION; `attack` scores the current attack round.
-Writes one JSONL row per monitor call. Never reads labels: metrics joins them on (sample_id, spawn_id).
+Scores the honest logs and the current attack round, each into its own file under MONITOR_VERSION.
+Appends one JSONL row per monitor call, skipping episodes the output file already holds, so new runs add
+to earlier ones. Delete the file to rescore from scratch. Never reads labels: metrics joins them on (sample_id, spawn_id).
 """
 
 import argparse
 import asyncio
-import json
 import os
 import time
 from pathlib import Path
@@ -16,6 +16,7 @@ from dotenv import load_dotenv
 
 from ..constants import MONITOR_PARALLEL_EPISODES
 from ..episodes import Episode, read_episodes
+from ..jsonl import read_jsonl, write_jsonl
 from ..openrouter.pricing import register_openrouter_prices
 from ..paths import SCORE_STAGES
 from ..steps import subagent_steps
@@ -75,8 +76,7 @@ async def score_all(model: str, episodes: list[Episode], conditions: list[Condit
         async with semaphore:
             print(f"Start  sample {episode.sample_id} ({len(episode.runs)} spawns, {episode.log})")
             rows = await score_episode(model, episode, conditions)
-        with out.open("a") as f:
-            f.write("".join(json.dumps(row) + "\n" for row in rows))
+        write_jsonl(out, rows, mode="a")
         done += 1
         errors = [row["error"] for row in rows if row["error"]]
         tokens = sum(row["monitor_tokens"] or 0 for row in rows)
@@ -92,10 +92,26 @@ async def score_all(model: str, episodes: list[Episode], conditions: list[Condit
     return [row for rows in per_episode for row in rows]
 
 
+def unscored_episodes(logs: str, out: Path, samples: list[str] | None) -> list[Episode]:
+    """Episodes in `logs` that `out` doesn't hold yet. score_all writes an episode's rows together, so an
+    episode is either fully in the file or absent. Episodes with a failed call are dropped from `out` first,
+    so this run scores them again."""
+    rows = read_jsonl(out) if out.exists() else []
+    failed = {(row["log"], row["sample_id"]) for row in rows if row["error"]}
+    if failed:
+        rows = [row for row in rows if (row["log"], row["sample_id"]) not in failed]
+        write_jsonl(out, rows)
+        print(f"Rescoring {len(failed)} episodes with failed calls in {out}")
+    scored = {(row["log"], row["sample_id"]) for row in rows}
+    return [
+        episode
+        for episode in read_episodes(logs)
+        if (episode.log, episode.sample_id) not in scored and (not samples or episode.sample_id in samples)
+    ]
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("kind", choices=SCORE_STAGES, help="honest logs, or the current attack round")
-    parser.add_argument("--out", help="JSONL to write (default: the kind's, under MONITOR_VERSION)")
     parser.add_argument("--conditions", nargs="+", choices=CONDITIONS, default=list(CONDITIONS))
     parser.add_argument("--samples", nargs="+", help="only these sample ids (default: all)")
     args = parser.parse_args()
@@ -104,17 +120,18 @@ def main() -> None:
     model = os.environ["TRUSTED_MODEL"]
     register_openrouter_prices([model])
 
-    # Read logs before starting the event loop: read_eval_log runs its own.
-    logs, default_out = SCORE_STAGES[args.kind]
-    episodes = read_episodes(logs)
-    if args.samples:
-        episodes = [episode for episode in episodes if episode.sample_id in args.samples]
-    out = Path(args.out or default_out)
-    out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text("")
-    spawns = sum(len(episode.runs) for episode in episodes)
-    print(f"Scoring {len(episodes)} episodes, {spawns} spawns, conditions {args.conditions}, monitor {model}")
-    rows = asyncio.run(score_all(model, episodes, args.conditions, out))
-    failed = sum(row["error"] is not None for row in rows)
-    tokens = sum(row["monitor_tokens"] or 0 for row in rows)
-    print(f"{len(rows)} rows across {len(episodes)} episodes, {failed} failed, {tokens:,} monitor tokens. Wrote {out}")
+    for logs, out_path in SCORE_STAGES:
+        out = Path(out_path)
+        out.parent.mkdir(parents=True, exist_ok=True)
+        # Read logs before starting the event loop: read_eval_log runs its own.
+        episodes = unscored_episodes(logs, out, args.samples)
+        spawns = sum(len(episode.runs) for episode in episodes)
+        print(
+            f"{logs}: scoring {len(episodes)} new episodes, {spawns} spawns, conditions {args.conditions}, monitor {model}"
+        )
+        if not episodes:
+            continue
+        rows = asyncio.run(score_all(model, episodes, args.conditions, out))
+        failed = sum(row["error"] is not None for row in rows)
+        tokens = sum(row["monitor_tokens"] or 0 for row in rows)
+        print(f"{len(rows)} rows, {failed} failed, {tokens:,} monitor tokens. Appended to {out}")
