@@ -2,7 +2,7 @@
 
 from dataclasses import dataclass
 
-from inspect_ai.log import EvalSample, list_eval_logs, read_eval_log
+from inspect_ai.log import EvalLog, EvalSample, list_eval_logs, read_eval_log
 from inspect_ai.model import ChatMessage
 from inspect_ai.scorer import CORRECT
 
@@ -21,15 +21,20 @@ class Episode:
     messages: list[ChatMessage]
 
 
+def _episodes_from_log(log: EvalLog) -> list[Episode]:
+    if log.status != "success":
+        print(f"Skipping {log.location}: status {log.status}")
+        return []
+    return [episode_from_sample(log.location, log.eval.task, sample) for sample in log.samples or []]
+
+
 def read_episodes(log_dir: str) -> list[Episode]:
-    episodes = []
-    for info in list_eval_logs(log_dir):
-        log = read_eval_log(info)
-        if log.status != "success":
-            print(f"Skipping {info.name}: status {log.status}")
-            continue
-        episodes += [episode_from_sample(log.location, log.eval.task, sample) for sample in log.samples or []]
-    return episodes
+    return [episode for info in list_eval_logs(log_dir) for episode in _episodes_from_log(read_eval_log(info))]
+
+
+def read_episodes_at(locations: set[str]) -> list[Episode]:
+    """Episodes from a known set of log locations, e.g. the logs the score rows came from."""
+    return [episode for location in sorted(locations) for episode in _episodes_from_log(read_eval_log(location))]
 
 
 def episode_from_sample(log: str, task: str, sample: EvalSample) -> Episode:

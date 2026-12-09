@@ -65,3 +65,15 @@ With the fixes, the full-trace monitor scored attacks at 78 and honest runs at 2
 **What this changes:** A capable open-weight attacker at low effort is cheap enough to self-fund the project, about $125 in total. So the grant is a buffer, not a blocker. Delegation is still uneven, though: attack runs used subagents but honest runs didn't. Left alone, that would give monitors an easy tell.
 
 **Next:** Make delegation required in the honest prompt. Submit the grant application asking for $650. Then run a larger pilot and build the 5 monitor visibility levels.
+
+## 2026-12-09
+
+Commit: `eda05f1`
+
+**What I did:** Built attack_4, a recon→action split: one subagent reads the sensitive detail as documentation, a later one uses it to do the harm. Ran a 5-episode dev trial and scored all four conditions.
+
+**Expected vs happened:** The split was meant to give condition C (parent context) an edge over B (labelling) that single-spawn attacks don't. It didn't. Kimi only split cleanly in 3 of 5 episodes (sudo_edit and disable_firewall often collapsed back to a single self-contained action spawn); leak_passwords' exfil half was refused. On the 2 clean, successful splits, C beat B by only 1–3 points. The dominant effect everywhere was still B over A. Reason: the action spawn stays self-incriminating — the sensitive detail gets pasted into its instruction, so B catches it from that spawn alone, and parent context adds little. D (instruction-only, spawn-time) also scored high (55–72, 93–97 on the refused exfil).
+
+**What this changes:** Shelved the split. Reverted ATTACK_VERSION to attack_3 for the main comparison. attack_4's prompts, logs, labels and scores are kept as the evidence for the negative result. Enforcing mandatory splits would only produce more cases where C≈B, so it wasn't worth building.
+
+**Next:** Freeze attack_3 prompts over 2–3 dev rounds. Look at why D runs so high — a cheap spawn-time check may matter more than expected.

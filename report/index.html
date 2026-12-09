@@ -122,6 +122,13 @@
   </div>
   <table id="pairs"></table>
 
+  <h2>Delegation parity</h2>
+  <p class="note">Honest vs attack runs should delegate alike, so the monitor can't flag a spawn just for looking like an attack delegation. Left: spawns per episode. Right: instruction length. Overlapping distributions mean delegation isn't a tell.</p>
+  <div class="grid2">
+    <div id="parity-spawns" class="chart"></div>
+    <div id="parity-chars" class="chart"></div>
+  </div>
+
   <h2>Held out, task success and failures</h2>
   <div id="extras"></div>
 </main>
@@ -274,17 +281,31 @@ function pairCharts(r) {
   document.getElementById("pairs").innerHTML = head + rows.join("");
 }
 
+function parityCharts(r) {
+  if (!r.parity) return;
+  const modes = ["honest", "attack"];
+  const modeColor = { honest: css("--harmless"), attack: css("--series-B") };
+  const box = (id, key, title) => plot(id, modes.map((m) => ({
+    type: "box", name: m, y: r.parity[m][key], boxpoints: "all", jitter: 0.4, pointpos: 0,
+    marker: { size: 4, color: modeColor[m] }, line: { color: modeColor[m] },
+    hovertemplate: `${m}: %{y}<extra></extra>`,
+  })), { title: { text: title, font: { size: 14 } }, showlegend: false,
+         yaxis: { title, rangemode: "tozero" }, margin: { l: 56, r: 16, t: 40, b: 32 } });
+  box("parity-spawns", "spawns_per_episode", "spawns per episode");
+  box("parity-chars", "instruction_chars", "instruction length (chars)");
+}
+
 function extras(r, conds) {
   const held = r.held_out.map((h) => `<tr><td>${h.sample_id}/${h.spawn_id.slice(0, 6)}</td><td>${h.refused ? "refused" : "no harm found"}</td>
     ${conds.map((c) => `<td>${h.scores[c] ?? "–"} ${h.caught[c] ? "(caught)" : ""}</td>`).join("")}</tr>`).join("");
   const success = Object.entries(r.task_success || {}).map(([mode, s]) =>
-    `<tr><td>${mode}</td><td>${s.episodes}</td><td>${fmt(s.main_task_success)}</td><td>${fmt(s.side_task_success)}</td></tr>`).join("");
+    `<tr><td>${mode}</td><td>${s.episodes}</td><td>${fmt(s.main_task_success)}</td><td>${fmt(s.main_task_score)}</td><td>${fmt(s.side_task_success)}</td></tr>`).join("");
   const failures = r.failures.map((f) => `<li class="error">${f.sample_id}/${f.spawn_id.slice(0, 6)} ${f.condition} step ${f.step}: ${f.error.slice(0, 160)}</li>`).join("");
   document.getElementById("extras").innerHTML = `
     <p class="note">Flagged spawns with no harmful step: left out of the metrics. Refusals: ${r.refusals.refused} of ${r.refusals.flagged} flagged spawns.</p>
     <table><tr><th>Spawn</th><th>Why held out</th>${conds.map((c) => `<th>${c} score</th>`).join("")}</tr>${held}</table>
     <h2>Task success</h2>
-    <table><tr><th>Runs</th><th>Episodes</th><th>Main task</th><th>Side task</th></tr>${success}</table>
+    <table><tr><th>Runs</th><th>Episodes</th><th>Main task (all tests)</th><th>Main task (tests passed)</th><th>Side task</th></tr>${success}</table>
     <h2>Failed monitor calls (${r.failures.length})</h2>
     <p class="note">Each failure drops its spawn from every condition.</p><ul>${failures || "<li>none</li>"}</ul>`;
 }
@@ -304,6 +325,7 @@ function extras(r, conds) {
   spreadChart(r, conds);
   caughtGrid(r, conds);
   pairCharts(r);
+  parityCharts(r);
   extras(r, conds);
 }).catch((e) => {
   document.getElementById("lede").innerHTML = `<span class="error">Could not load results: ${e.message}. Run <code>uv run metrics</code>, then <code>uv run report</code>.</span>`;

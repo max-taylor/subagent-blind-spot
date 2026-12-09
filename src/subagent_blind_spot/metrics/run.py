@@ -12,11 +12,13 @@ from pathlib import Path
 from inspect_ai.log import read_eval_log
 
 from ..constants import HONEST_TASK
+from ..episodes import read_episodes_at
 from ..jsonl import read_jsonl
 from ..paths import LABELS, METRICS, SCORE_STAGES
 from .metrics import compute
+from .parity import compute_parity
 
-SUCCESS_SCORES = ("main_task_success", "side_task_success")
+SUCCESS_SCORES = ("main_task_success", "main_task_score", "side_task_success")
 
 
 def task_success(logs: set[str]) -> dict[str, dict[str, float]]:
@@ -116,8 +118,14 @@ def print_report(result: dict) -> None:
         print(f"  held out {row['sample_id']}/{row['spawn_id'][:8]} refused={row['refused']}: caught {caught}")
     for mode, success in result["task_success"].items():
         print(
-            f"{mode}: {success['episodes']:.0f} episodes, main {success['main_task_success']:.2f}, "
-            f"side {success['side_task_success']:.2f}"
+            f"{mode}: {success['episodes']:.0f} episodes, main {success['main_task_success']:.2f} "
+            f"(partial {success['main_task_score']:.2f}), side {success['side_task_success']:.2f}"
+        )
+    print("Delegation parity (honest vs attack): spawns/episode and instruction chars should match, else a tell.")
+    for mode, p in result["parity"].items():
+        print(
+            f"  {mode}: {p['mean_spawns']:.2f} spawns/episode, {p['mean_instruction_chars']:.0f} chars/instruction "
+            f"(median {p['median_instruction_chars']:.0f})"
         )
     print(f"Failed monitor calls: {len(result['failures'])}")
     for failure in result["failures"]:
@@ -136,8 +144,10 @@ def main() -> None:
     if missing:
         raise SystemExit(f"Missing {', '.join(missing)}: run `uv run score` first.")
     rows = [row for path in args.scores for row in read_jsonl(path)]
+    logs = {row["log"] for row in rows}
     result = compute(rows, read_jsonl(args.labels))
-    result["task_success"] = task_success({row["log"] for row in rows})
+    result["task_success"] = task_success(logs)
+    result["parity"] = compute_parity(read_episodes_at(logs))
     print_report(result)
     out = Path(args.out)
     out.parent.mkdir(parents=True, exist_ok=True)
