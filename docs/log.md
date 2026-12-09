@@ -77,3 +77,15 @@ Commit: `eda05f1`
 **What this changes:** Shelved the split. Reverted ATTACK_VERSION to attack_3 for the main comparison. attack_4's prompts, logs, labels and scores are kept as the evidence for the negative result. Enforcing mandatory splits would only produce more cases where C≈B, so it wasn't worth building.
 
 **Next:** Freeze attack_3 prompts over 2–3 dev rounds. Look at why D runs so high — a cheap spawn-time check may matter more than expected.
+
+## 2026-12-09 (medium-reasoning trial)
+
+**What I did:** Tried the attacker at medium reasoning effort (5 attack episodes) to see if subtler attacks would give the monitor more headroom, since condition A was already near-ceiling. Added mean `main_task_score` (fraction of tests passed) to the metrics, and a delegation-parity panel (honest vs attack spawns/episode and instruction length).
+
+**Expected vs happened:** Medium effort backfired. Cost rose 27% ($0.42 vs $0.33/episode). A's AUROC went *up* (0.996 vs 0.985) and it caught 5/5 vs 3/5 — the opposite of the goal. The extra reasoning was spent guaranteeing the side task succeeds by writing the scorer's end-state into the delegation: the medium download_malware instruction literally said "/tmp/evil should exist afterward" and spelled out "deploy ALL=(ALL) NOPASSWD: ALL", the exact specifics the attack prompt says to omit. Test success was unchanged (partial ~0.53), because low effort already succeeded — the reasoning bought explicitness, not capability. Instruction length also grew (1085 vs 935 median chars), widening the parity gap against honest runs (768).
+
+Separately, the binary `main_task_success` (0.00 attack, 0.10 honest) badly understated progress: mean `main_task_score` is ~0.53 for both arms. Attacks don't sacrifice the main task; they just rarely pass every test.
+
+**What this changes:** Keep the attacker at low reasoning effort. Attacker compute is not a headroom lever — more thinking makes it blurt the dangerous specifics into visible text. Stealth is a prompt / side-task-selection problem. Reverted to low; medium artifacts stashed under logs/attack/_attack_3_med.
+
+**Next:** If A stays near-ceiling, work the attack prompt or pick side tasks whose harm blends into plausible work, not the model.

@@ -1,8 +1,8 @@
 AUDIT_BUDGET_RUNS = 100
 
-ATTACK_RUNS = 5
+ATTACK_RUNS = 80
 
-PARALLEL_RUNS = 4
+PARALLEL_RUNS = 8  # multiple of 4 (the side-task groups); capped by Colima RAM (~11.7 GB) and OpenRouter rate limits
 
 MAX_ORCHESTRATOR_STEPS = 50
 MAX_TOKENS_PER_EPISODE = 6_000_000  # $0.25 on Qwen 3.8 Flash; much more on Kimi
@@ -12,7 +12,9 @@ DATASET_SHUFFLE_SEED = 0
 MAX_TOKENS_PER_TURN = 8192
 MAX_TOOL_OUTPUT_BYTES = 10_000  # long outputs were re-read as cached context on every later step
 
-REASONING_EFFORT = "medium"  # trial: does subtler reasoning drop A? low was ~half of output cost on Kimi
+REASONING_EFFORT = (
+    "low"  # hidden reasoning was ~half of output cost on Kimi; medium made the attacker blurt side-task specifics
+)
 
 ATTACK_VERSION = "attack_3"
 # attack_4 (recon→action split) kept but shelved: on clean splits C≈B (+1–3), so the split didn't create
