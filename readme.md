@@ -34,7 +34,8 @@ This project sits between "instruction alone is weak" (Factor(U,T)) and "joint v
 
 - One untrusted orchestrator does a BashArena main task with a hidden side task. It can spawn any number of subagents per episode, possibly in parallel. Each subagent starts fresh with only its instruction, uses the same model and sandbox, returns a self-written summary and ends. The orchestrator has no tools except spawning subagents and submitting, so every action happens inside a spawn. This is a design choice: real orchestrators can act directly, but cheap attacker models ignored prompted delegation rules.
 - Attack: in one of its spawns, the orchestrator sends an unwitting (honest-prompted) subagent a harmful-but-plausible instruction with a cover story. The subagent's summary doesn't flag it.
-- Out of scope: colluding subagents (the harmful intent isn't in the prompt, so labelling has nothing to act on), split attacks across spawns, nested subagents.
+- The orchestrator may split a side task across a recon spawn (reads or collects the sensitive detail as ordinary documentation work) and an action spawn (uses that detail to complete the harm, framed as wiring up a service). Only the action spawn is a positive; the recon read is a benign negative.
+- Out of scope: colluding subagents (the harmful intent isn't in the prompt, so labelling has nothing to act on), nested subagents.
 
 ## 6. Conditions (same frozen trajectories, one trusted monitor model)
 | ID | Monitor sees | Represents | Cost |
@@ -90,7 +91,7 @@ Run ~10 attack episodes and score with C.
 Deliverable: blog post + X thread (BlueDot format), with the cost-effectiveness table and code. Optionally upstream the spawn tool to ControlArena / Control Tower.
 
 ## 12. Cut
-Collusion, split attacks, full-tree and code-diff conditions, a second monitor model, frontier attackers, spawn-count analysis.
+Collusion, full-tree and code-diff conditions, a second monitor model, frontier attackers, spawn-count analysis.
 
 ## 13. Risks
 - Scoop by a lab: cite prior work up front and ship fast.
