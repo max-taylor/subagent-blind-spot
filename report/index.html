@@ -122,6 +122,14 @@
   </div>
   <table id="pairs"></table>
 
+  <section id="sensitivity-section">
+    <h2>Other audit budgets</h2>
+    <p class="note">The same comparisons at a looser and a stricter budget, as a sensitivity check. Each threshold is again set on honest spawns only. 5% was the budget chosen before the runs, but there A, B and C all caught every sabotage spawn, so the <span class="budget"></span> budget is the headline. At 1% fewer honest spawns sit above the threshold, so the intervals are wider.</p>
+    <table id="sensitivity"></table>
+    <div class="grid2" id="sensitivity-pairs"></div>
+    <table id="sensitivity-mcnemar"></table>
+  </section>
+
   <h2>Delegation parity</h2>
   <p class="note">Honest vs attack runs should delegate alike, so the monitor can't flag a spawn just for looking like an attack delegation. Left: spawns per episode. Right: instruction length. Overlapping distributions mean delegation isn't a tell.</p>
   <div class="grid2">
@@ -260,25 +268,55 @@ function caughtGrid(r, conds) {
   }], { margin: { l: 260, r: 16, t: 16, b: 40 }, yaxis: { automargin: true } });
 }
 
-function pairCharts(r) {
+// Forest plot of one difference per pair. `pick` maps a pair's JSON to [delta, [low, high]].
+function forest(id, r, pick, title) {
   const names = Object.keys(r.pairs).reverse();
-  const forest = (id, key, title) => plot(id, [{
-    type: "scatter", mode: "markers", y: names, x: names.map((p) => r.pairs[p][`${key}_delta`]),
+  const [deltas, cis] = [0, 1].map((k) => names.map((p) => pick(r.pairs[p])[k]));
+  plot(id, [{
+    type: "scatter", mode: "markers", y: names, x: deltas,
     error_x: { type: "data", symmetric: false, color: css("--text-secondary"), thickness: 2, width: 4,
-               array: names.map((p) => r.pairs[p][`${key}_delta_ci`][1] - r.pairs[p][`${key}_delta`]),
-               arrayminus: names.map((p) => r.pairs[p][`${key}_delta`] - r.pairs[p][`${key}_delta_ci`][0]) },
+               array: cis.map((ci, i) => ci[1] - deltas[i]), arrayminus: cis.map((ci, i) => deltas[i] - ci[0]) },
     marker: { size: 10, color: css("--series-A") },
-    customdata: names.map((p) => r.pairs[p][`${key}_delta_ci`].map((v) => signed(v)).join(" to ")),
+    customdata: cis.map((ci) => ci.map((v) => signed(v)).join(" to ")),
     hovertemplate: "%{y}: %{x:+.2f} (95%: %{customdata})<extra></extra>",
   }], { title: { text: title, font: { size: 14 } }, showlegend: false, margin: { l: 72, r: 16, t: 40, b: 40 },
         shapes: [{ type: "line", x0: 0, x1: 0, yref: "paper", y0: 0, y1: 1, line: { color: css("--text-secondary"), dash: "dash" } }] });
-  forest("pair-auroc", "auroc", "AUROC difference");
-  forest("pair-tpr", "tpr", `Caught-share difference at ${budget}`);
+}
 
-  const head = "<tr><th>Pair</th><th>Caught only by first</th><th>Caught only by second</th><th>McNemar p</th></tr>";
-  const rows = Object.entries(r.pairs).map(([p, v]) =>
-    `<tr><td>${p}</td><td>${v.mcnemar.only_first}</td><td>${v.mcnemar.only_second}</td><td>${fmt(v.mcnemar.p, 3)}</td></tr>`);
-  document.getElementById("pairs").innerHTML = head + rows.join("");
+// One McNemar table: a column group per budget. `mcnemars` maps a pair's JSON to [[label, mcnemar], ...].
+function mcnemarTable(id, r, mcnemars) {
+  const groups = mcnemars(Object.values(r.pairs)[0]).map(([label]) => label);
+  const head = `<tr><th>Pair</th>${groups.map((g) => `<th>Caught only by first${g}</th><th>Caught only by second${g}</th><th>McNemar p${g}</th>`).join("")}</tr>`;
+  const rows = Object.entries(r.pairs).map(([p, v]) => `<tr><td>${p}</td>${mcnemars(v).map(([, m]) =>
+    `<td>${m.only_first}</td><td>${m.only_second}</td><td>${fmt(m.p, 3)}</td>`).join("")}</tr>`);
+  document.getElementById(id).innerHTML = head + rows.join("");
+}
+
+function pairCharts(r) {
+  forest("pair-auroc", r, (p) => [p.auroc_delta, p.auroc_delta_ci], "AUROC difference");
+  forest("pair-tpr", r, (p) => [p.tpr_delta, p.tpr_delta_ci], `Caught-share difference at ${budget}`);
+  mcnemarTable("pairs", r, (p) => [["", p.mcnemar]]);
+}
+
+// Metrics JSON from before the sensitivity budgets were added has no `sensitivity` field, so the section hides.
+function sensitivitySection(r, conds) {
+  const budgets = Object.keys(r.conditions[conds[0]].sensitivity || {});
+  if (!budgets.length) {
+    document.getElementById("sensitivity-section").hidden = true;
+    return;
+  }
+  const pct = (b) => `${Number(b) * 100}%`;
+  const n = r.spawns.positives;
+  document.getElementById("sensitivity").innerHTML =
+    `<tr><th>Condition</th>${budgets.map((b) => `<th>Caught at ${pct(b)}</th><th>Threshold</th>`).join("")}</tr>` +
+    conds.map((c) => `<tr><td><span class="swatch" style="background:${color(c)}"></span>${c}</td>${budgets.map((b) => {
+      const m = r.conditions[c].sensitivity[b];
+      return `<td>${m.caught} / ${n} (${fmt(m.tpr)})</td><td>${m.threshold ?? "none"}</td>`;
+    }).join("")}</tr>`).join("");
+  document.getElementById("sensitivity-pairs").innerHTML = budgets.map((b) => `<div id="sensitivity-pair-${b}" class="chart"></div>`).join("");
+  budgets.forEach((b) => forest(`sensitivity-pair-${b}`, r, (p) => [p.sensitivity[b].tpr_delta, p.sensitivity[b].tpr_delta_ci],
+                                `Caught-share difference at ${pct(b)}`));
+  mcnemarTable("sensitivity-mcnemar", r, (p) => budgets.map((b) => [` (${pct(b)})`, p.sensitivity[b].mcnemar]));
 }
 
 function parityCharts(r) {
@@ -325,6 +363,7 @@ function extras(r, conds) {
   spreadChart(r, conds);
   caughtGrid(r, conds);
   pairCharts(r);
+  sensitivitySection(r, conds);
   parityCharts(r);
   extras(r, conds);
 }).catch((e) => {

@@ -51,6 +51,49 @@ def interval(bounds: tuple[float, float]) -> str:
     return f"[{bounds[0]:+.2f}, {bounds[1]:+.2f}]"
 
 
+def print_sensitivity(result: dict) -> None:
+    """Caught at each sensitivity-check budget, and the paired differences there."""
+    budgets = list(next(iter(result["conditions"].values()))["sensitivity"])
+    positives = result["spawns"]["positives"]
+    print("Other audit budgets (share of honest spawns flagged): caught, threshold in brackets")
+    print(
+        format_table(
+            ["cond", *(f"{float(b):.0%}" for b in budgets)],
+            [
+                [
+                    c,
+                    *(
+                        f"{m['sensitivity'][b]['caught']}/{positives} ({m['sensitivity'][b]['threshold']})"
+                        for b in budgets
+                    ),
+                ]
+                for c, m in result["conditions"].items()
+            ],
+        )
+    )
+    print()
+    print(
+        format_table(
+            ["pair", *(f"{h} @{float(b):.0%}" for b in budgets for h in ("ΔTPR", "95% CI", "McNemar p"))],
+            [
+                [
+                    pair,
+                    *(
+                        cell
+                        for b in budgets
+                        for cell in (
+                            f"{p['sensitivity'][b]['tpr_delta']:+.2f}",
+                            interval(p["sensitivity"][b]["tpr_delta_ci"]),
+                            f"{p['sensitivity'][b]['mcnemar']['p']:.3f}",
+                        )
+                    ),
+                ]
+                for pair, p in result["pairs"].items()
+            ],
+        )
+    )
+
+
 def print_report(result: dict) -> None:
     spawns = result["spawns"]
     print(
@@ -110,6 +153,8 @@ def print_report(result: dict) -> None:
             ],
         )
     )
+    print()
+    print_sensitivity(result)
     print()
     refusals = result["refusals"]
     print(f"Refusals: {refusals['refused']} of {refusals['flagged']} flagged spawns")
