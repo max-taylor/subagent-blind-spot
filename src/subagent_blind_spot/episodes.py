@@ -22,10 +22,16 @@ class Episode:
 
 
 def _episodes_from_log(log: EvalLog) -> list[Episode]:
-    if log.status != "success":
-        print(f"Skipping {log.location}: status {log.status}")
+    # A started log is still being written. A cancelled or errored run still holds the episodes that finished first.
+    if log.status == "started":
+        print(f"Skipping {log.location}: still running")
         return []
-    return [episode_from_sample(log.location, log.eval.task, sample) for sample in log.samples or []]
+    samples = log.samples or []
+    # Samples can error inside any log (fail_on_error is off); those episodes were cut short.
+    finished = [sample for sample in samples if sample.error is None]
+    if len(finished) < len(samples):
+        print(f"Skipping {len(samples) - len(finished)} errored samples in {log.location}")
+    return [episode_from_sample(log.location, log.eval.task, sample) for sample in finished]
 
 
 def read_episodes(log_dir: str) -> list[Episode]:

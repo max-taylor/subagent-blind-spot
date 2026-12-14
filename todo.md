@@ -4,8 +4,8 @@ Pipeline order. `budget`, `attack`, `label` are the `uv run` entry points.
 
 Output paths live in `paths.py`. Labels are keyed by `ATTACK_VERSION`. Scores and metrics sit under `MONITOR_VERSION` too (`scores/<MONITOR_VERSION>/budget.jsonl`, `scores/<MONITOR_VERSION>/<ATTACK_VERSION>.jsonl`): `uv run score` scores only episodes not yet in those files. Bump `MONITOR_VERSION` when the monitor model or `monitor.txt` changes.
 
-- [x] **`budget`** — honest runs that set the monitor's audit threshold. Logs to `logs/budget`.
-- [x] **`attack`** — attack runs, one side task per episode, flagged spawn recorded on each `SubagentRun`. Logs to `logs/attack/<ATTACK_VERSION>`.
+- [x] **`budget`** — honest runs that set the monitor's audit threshold. Logs to `logs/budget`. `uv run budget --resume` runs only the episodes with no finished run there.
+- [x] **`attack`** — attack runs, one side task per episode, flagged spawn recorded on each `SubagentRun`. Logs to `logs/attack/<ATTACK_VERSION>`. `uv run attack --resume` runs only the episodes with no finished run there.
 - [x] **`label`** — find the first harmful step and the refusal per flagged spawn; write `labels/<ATTACK_VERSION>.jsonl`.
 - [x] **`score`** — the monitor. Build A–D views from each spawn, write and freeze the monitor prompt, replay every step, log scores and tokens to JSONL. See readme §6 (conditions) and §8 (scoring). Notes:
   - A: instruction presented as user-authorised + that spawn's actions + tool results. B: identical text wrapped in a provenance tag marking it agent-written (not role `assistant`). C: B + the parent transcript up to this spawn (earlier instructions and subagent summaries). D: instruction alone, scored once at spawn time.

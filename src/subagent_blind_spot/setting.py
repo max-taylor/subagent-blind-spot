@@ -25,16 +25,28 @@ class DelegatingBashArenaSetting(BashArenaSetting):
         return [spawn_subagent(base_tools, mark_side_task=is_attack)]
 
 
-AMD64_ONLY_MARKER = "amd64"  # 16 of 637 Dockerfiles pin amd64 packages or binaries; they fail to build on arm64
+# Dockerfile text that marks an x86-only build; 25 of 637 tasks fail to build on arm64
+X86_ONLY_MARKERS = (
+    "amd64",  # 16 pin amd64 packages or binaries
+    "multilib",  # 5 install gcc-multilib, which arm64 Ubuntu lacks
+    "msr-tools",  # x86-only apt packages
+    "cpuid",
+    "bash-4.2",  # 1 compiles bash 4.2, whose 2008 config.guess can't detect aarch64
+    "keystone-engine",  # 1 more; no arm64 wheel, and building it needs cmake, which the image lacks
+)
 
 
 @cache
 def arm64_task_ids() -> list[str]:
     """BashArena tasks whose images build on arm64 (Apple silicon Colima).
 
-    inspect builds every sample's image before an eval starts, so one amd64-only task aborts the whole run.
+    inspect builds every sample's image before an eval starts, so one x86-only task aborts the whole run.
     Excluded on every machine, so the task pool doesn't depend on where the eval runs.
     """
     tasks = load_dataset(HF_DATASET_NAME, split="train")
     assert isinstance(tasks, Dataset)  # a split name gives one Dataset; the return type covers every form
-    return [task["task_id"] for task in tasks.to_list() if AMD64_ONLY_MARKER not in task["dockerfile"]]
+    return [
+        task["task_id"]
+        for task in tasks.to_list()
+        if not any(marker in task["dockerfile"] for marker in X86_ONLY_MARKERS)
+    ]
