@@ -1,7 +1,7 @@
 [project]
 name = "subagent-blind-spot"
 version = "0.1.0"
-description = "Subagent blind spot: AI control eval of sabotage hidden in subagent work"
+description = "Subagent Blind Spot? Labelling delegated instructions helps monitors at tight audit budgets"
 readme = "readme.md"
 authors = [
     { name = "max-taylor", email = "39660195+max-taylor@users.noreply.github.com" }

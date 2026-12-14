@@ -1,4 +1,4 @@
-# Subagent Blind Spot: does marking delegated instructions as agent-written help monitors catch sabotage?
+# Subagent Blind Spot? Labelling delegated instructions helps monitors at tight audit budgets
 
 Max Taylor · BlueDot Technical AI Safety Project Sprint (~30 hours over ~5 weeks) · Design as of 24 Nov 2026
 
